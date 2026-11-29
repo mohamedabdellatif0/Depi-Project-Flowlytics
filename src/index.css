@@ -1,0 +1,19 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-primary: #2272b8;
+  --color-primary-soft: #dce8f5;
+  --color-danger: #c0291f;
+  --color-surface: #f1f5fa;
+  --color-line: #e5eaf2;
+  --color-stat-blue: #dfe9f5;
+  --color-stat-purple: #e9e8f4;
+  --color-stat-green: #e8f3ec;
+  --color-stat-red: #f5e5e8;
+  --color-heat-low: #dfe9f5;
+  --color-heat-mid: #9fc9e0;
+  --color-heat-high: #2272b8;
+  --color-bubble-in: #cbd5e3;
+  --color-chat-bg: #f3f5f8;
+}
