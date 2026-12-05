@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from "react";
+import { useState } from "react";
 import { X } from "lucide-react";
 
 export default function AddEventModal({
@@ -14,18 +14,8 @@ export default function AddEventModal({
   const [startTime, setStartTime] = useState("09:30");
   const [endTime, setEndTime] = useState("10:30");
   const [participants, setParticipants] = useState("");
-
-  // Reset the form whenever the modal opens or the initial date changes.
-  useEffect(() => {
-    if (isOpen) {
-      setEventName("");
-      setEventType("meeting");
-      setEventDate(initialDate);
-      setStartTime("09:30");
-      setEndTime("10:30");
-      setParticipants("");
-    }
-  }, [isOpen, initialDate]);
+  const [saving, setSaving] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
   if (!isOpen) return null;
 
@@ -41,16 +31,7 @@ export default function AddEventModal({
     ).padStart(2, "0")} ${period}`;
   };
 
-  const resetForm = () => {
-    setEventName("");
-    setEventType("meeting");
-    setEventDate(initialDate);
-    setStartTime("09:30");
-    setEndTime("10:30");
-    setParticipants("");
-  };
-
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     // Validate event name.
@@ -108,7 +89,6 @@ export default function AddEventModal({
 
     // Create the new event.
     const newEvent = {
-      id: Date.now(),
       title: eventName.trim(),
       type: eventType,
       date: eventDate,
@@ -118,16 +98,22 @@ export default function AddEventModal({
       attendeeAvatars,
     };
 
-    onAddEvent(newEvent);
-
-    resetForm();
-    onClose();
+    setSaving(true);
+    setSubmitError("");
+    try {
+      await onAddEvent(newEvent);
+      onClose();
+    } catch (error) {
+      setSubmitError(error.message || "Unable to save the calendar event.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-150"
-      onClick={onClose}
+      onClick={saving ? undefined : onClose}
     >
       <div
         className="w-full max-w-md rounded-2xl border border-slate-200/90 bg-white p-6 shadow-2xl backdrop-blur-2xl dark:border-slate-800 dark:bg-[#111827] animate-in zoom-in-95 duration-150"
@@ -147,6 +133,7 @@ export default function AddEventModal({
           <button
             type="button"
             onClick={onClose}
+            disabled={saving}
             className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200 cursor-pointer"
           >
             <X size={18} />
@@ -164,6 +151,7 @@ export default function AddEventModal({
             <input
               type="text"
               value={eventName}
+              maxLength={100}
               onChange={(e) => setEventName(e.target.value)}
               placeholder="e.g. Product review"
               autoFocus
@@ -236,6 +224,7 @@ export default function AddEventModal({
             <input
               type="text"
               value={participants}
+              maxLength={1000}
               onChange={(e) => setParticipants(e.target.value)}
               placeholder="Select team members"
               className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-xs font-medium text-slate-900 placeholder-slate-400 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/20 dark:border-slate-800 dark:bg-slate-900 dark:text-white dark:focus:border-blue-500"
@@ -244,9 +233,15 @@ export default function AddEventModal({
 
           {/* Action Buttons */}
           <div className="mt-6 flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+            {submitError && (
+              <p role="alert" className="mr-auto text-xs text-rose-600">
+                {submitError}
+              </p>
+            )}
             <button
               type="button"
               onClick={onClose}
+              disabled={saving}
               className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 active:scale-95 transition dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
             >
               Cancel
@@ -254,9 +249,10 @@ export default function AddEventModal({
 
             <button
               type="submit"
-              className="rounded-xl bg-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 active:scale-95 transition cursor-pointer"
+              disabled={saving}
+              className="rounded-xl bg-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 active:scale-95 transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Add Event
+              {saving ? "Saving..." : "Add Event"}
             </button>
           </div>
         </form>

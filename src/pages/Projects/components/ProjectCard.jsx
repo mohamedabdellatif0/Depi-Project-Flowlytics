@@ -15,7 +15,7 @@ const statusStyles = {
   Completed: 'border-emerald-200 bg-emerald-50 text-emerald-700',
 }
 
-export default function ProjectCard({ project, onEdit, onDelete, onView, onDuplicate, onArchive }) {
+export default function ProjectCard({ project, onEdit, onDelete, onView }) {
   const formattedDate = new Intl.DateTimeFormat('en-US', {
     month: 'short',
     day: 'numeric',
@@ -32,9 +32,15 @@ export default function ProjectCard({ project, onEdit, onDelete, onView, onDupli
           items={[
             { label: 'View project details', onClick: () => onView?.(project) },
             { label: 'Edit project', onClick: () => onEdit?.(project) },
-            { label: 'Duplicate project', onClick: () => onDuplicate?.(project) },
-            { label: 'Archive project', onClick: () => onArchive?.(project) },
-            { label: 'Delete project', danger: true, onClick: () => onDelete?.(project) },
+            {
+              label: (
+                <span className="-mx-3.5 -my-2 flex w-[calc(100%+1.75rem)] items-center px-3.5 py-2 text-red-600 transition-colors hover:bg-[#fdf2f2] hover:text-red-600">
+                  Delete project
+                </span>
+              ),
+              danger: true,
+              onClick: () => onDelete?.(project),
+            },
           ]}
         />
       </div>
@@ -73,9 +79,9 @@ export default function ProjectCard({ project, onEdit, onDelete, onView, onDupli
 
       <div className="mt-5 flex items-center justify-between gap-3">
         <div className="flex shrink-0 -space-x-2" aria-label="Assigned team members">
-          {project.assignees.map((assignee) => (
+          {(project.assignees ?? []).map((assignee) => (
             <span
-              key={assignee.name}
+              key={assignee.directoryId || assignee.uid || assignee.name}
               title={assignee.name}
               className={`flex h-8 w-8 items-center justify-center rounded-full border-2 border-white text-[10px] font-semibold text-white ${assignee.color}`}
             >

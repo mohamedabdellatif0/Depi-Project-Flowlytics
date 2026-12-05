@@ -1,255 +1,177 @@
-﻿import React, { useState, useMemo, useEffect } from 'react';
-import Header from "../../components/layout/Header";
-
-const initialMembers = [
-  {
-    id: 1,
-    initials: 'MC',
-    name: 'Mark Chen',
-    role: 'Product Manager',
-    department: 'Product',
-    email: 'mark.chen@company.com',
-    phone: '+1 (555) 234-5678',
-    efficiency: 92,
-    completed: 24,
-    inProgress: 5,
-    workload: 75,
-    status: 'On Track',
-    experience: 'Senior',
-    skills: 'Product Strategy',
-  },
-  {
-    id: 2,
-    initials: 'SJ',
-    name: 'Sarah Jenkins',
-    role: 'Senior UI/UX Designer',
-    department: 'Design',
-    email: 'sarah.j@company.com',
-    phone: '+1 (555) 891-3421',
-    efficiency: 96,
-    completed: 31,
-    inProgress: 3,
-    workload: 65,
-    status: 'On Track',
-    experience: 'Senior',
-    skills: 'UI/UX',
-  },
-  {
-    id: 3,
-    initials: 'ER',
-    name: 'Elena Rodriguez',
-    role: 'Frontend Developer',
-    department: 'Engineering',
-    email: 'elena.r@company.com',
-    phone: '+1 (555) 456-7890',
-    efficiency: 84,
-    completed: 18,
-    inProgress: 9,
-    workload: 90,
-    status: 'Busy',
-    experience: 'Mid-Level',
-    skills: 'Frontend',
-  },
-  {
-    id: 4,
-    initials: 'DK',
-    name: 'David Kim',
-    role: 'Backend Architect',
-    department: 'Engineering',
-    email: 'david.kim@company.com',
-    phone: '+1 (555) 672-1904',
-    efficiency: 78,
-    completed: 14,
-    inProgress: 11,
-    workload: 95,
-    status: 'Busy',
-    experience: 'Senior',
-    skills: 'Backend',
-  },
-  {
-    id: 5,
-    initials: 'AF',
-    name: 'Amira Farouk',
-    role: 'Product Designer',
-    department: 'Design',
-    email: 'amira.f@company.com',
-    phone: '+1 (555) 319-8842',
-    efficiency: 88,
-    completed: 21,
-    inProgress: 6,
-    workload: 70,
-    status: 'On Track',
-    experience: 'Mid-Level',
-    skills: 'UI/UX',
-  },
-  {
-    id: 6,
-    initials: 'LT',
-    name: 'Liam Thorne',
-    role: 'Full Stack Engineer',
-    department: 'Engineering',
-    email: 'liam.t@company.com',
-    phone: '+1 (555) 904-2217',
-    efficiency: 64,
-    completed: 11,
-    inProgress: 7,
-    workload: 60,
-    status: 'On Track',
-    experience: 'Junior',
-    skills: 'Frontend',
-  },
-  {
-    id: 7,
-    initials: 'NB',
-    name: 'Nadia Benali',
-    role: 'Associate Product Manager',
-    department: 'Product',
-    email: 'nadia.b@company.com',
-    phone: '+1 (555) 743-6510',
-    efficiency: 81,
-    completed: 16,
-    inProgress: 4,
-    workload: 55,
-    status: 'On Track',
-    experience: 'Junior',
-    skills: 'Product Strategy',
-  },
-  {
-    id: 8,
-    initials: 'MV',
-    name: 'Marcus Vance',
-    role: 'Design Systems Lead',
-    department: 'Design',
-    email: 'marcus.v@company.com',
-    phone: '+1 (555) 528-9931',
-    efficiency: 94,
-    completed: 29,
-    inProgress: 5,
-    workload: 80,
-    status: 'Busy',
-    experience: 'Senior',
-    skills: 'UI/UX',
-  },
-  {
-    id: 9,
-    initials: 'CH',
-    name: 'Chloe Harper',
-    role: 'QA & Release Engineer',
-    department: 'Engineering',
-    email: 'chloe.h@company.com',
-    phone: '+1 (555) 118-4029',
-    efficiency: 73,
-    completed: 19,
-    inProgress: 8,
-    workload: 72,
-    status: 'On Track',
-    experience: 'Mid-Level',
-    skills: 'Frontend',
-  },
-];
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import Header from '../../components/layout/Header'
+import QueryState from '../../components/ui/QueryState'
+import useAuth from '../../contexts/useAuth'
+import {
+  createTeamMember,
+  deleteTeamMember,
+  subscribeToTeamMemberEmails,
+  subscribeToTeamMembers,
+  updateTeamMember,
+} from '../../services/teamMembers'
 
 export default function TeamMembers() {
-  const [members, setMembers] = useState(initialMembers);
-  const [search, setSearch] = useState('');
-  const [modal, setModal] = useState(null); // 'add' | 'filter' | null
-  const [menuId, setMenuId] = useState(null);
-  const [selected, setSelected] = useState(null);
-  const [isEditing, setIsEditing] = useState(false);
+  const navigate = useNavigate()
+  const { user } = useAuth()
+  const [members, setMembers] = useState([])
+  const [memberEmails, setMemberEmails] = useState({})
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [subscriptionAttempt, setSubscriptionAttempt] = useState(0)
+  const [search, setSearch] = useState('')
+  const [modal, setModal] = useState(null)
+  const [menuId, setMenuId] = useState(null)
+  const [selected, setSelected] = useState(null)
+  const [isEditing, setIsEditing] = useState(false)
+  const [form, setForm] = useState({ name: '', email: '', department: '', role: '' })
+  const [filters, setFilters] = useState({ department: 'All' })
+  const [applied, setApplied] = useState(null)
 
-  const [form, setForm] = useState({ name: '', email: '', department: '', role: '' });
-  const [filters, setFilters] = useState({
-    department: 'All',
-    experience: 'All',
-    skills: 'All',
-    status: 'All Statuses',
-    workload: 100,
-  });
-  const [applied, setApplied] = useState(null);
+  const isOwner = user.role === 'owner'
+
+  useEffect(() => {
+    let active = true
+
+    const handleError = (error) => {
+      if (!active) return
+      setLoadError(error.message || 'Unable to load team members.')
+      setLoading(false)
+    }
+
+    const unsubscribeMembers = subscribeToTeamMembers(
+      user.workspaceId,
+      (nextMembers) => {
+        if (!active) return
+        setMembers(nextMembers)
+        setLoading(false)
+      },
+      handleError,
+    )
+    const unsubscribeEmails = isOwner
+      ? subscribeToTeamMemberEmails(
+          user.workspaceId,
+          (emails) => {
+            if (active) setMemberEmails(emails)
+          },
+          handleError,
+        )
+      : () => {}
+
+    return () => {
+      active = false
+      unsubscribeMembers()
+      unsubscribeEmails()
+    }
+  }, [user.workspaceId, isOwner, subscriptionAttempt])
 
   // ضمان تغطية الصفحة بالكامل بدون أي فراغات بيضاء في الدارك مود
   useEffect(() => {
-    document.documentElement.classList.add('bg-white', 'dark:bg-slate-950');
-    document.body.classList.add('bg-white', 'dark:bg-slate-950', 'm-0', 'p-0');
-    const root = document.getElementById('root');
+    document.documentElement.classList.add('bg-white', 'dark:bg-slate-950')
+    document.body.classList.add('bg-white', 'dark:bg-slate-950', 'm-0', 'p-0')
+    const root = document.getElementById('root')
     if (root) {
-      root.classList.add('min-h-screen', 'bg-white', 'dark:bg-slate-950');
+      root.classList.add('min-h-screen', 'bg-white', 'dark:bg-slate-950')
     }
-  }, []);
+  }, [])
 
   const filtered = useMemo(() => {
     return members.filter((m) => {
-      const matchSearch = [m.name, m.role, m.email, m.department].some((v) =>
-        v.toLowerCase().includes(search.toLowerCase())
-      );
-      if (!matchSearch) return false;
-      if (!applied) return true;
-      if (applied.department !== 'All' && m.department !== applied.department) return false;
-      if (applied.experience !== 'All' && m.experience !== applied.experience) return false;
-      if (applied.skills !== 'All' && m.skills !== applied.skills) return false;
-      if (applied.status !== 'All Statuses' && m.status !== applied.status) return false;
-      return m.workload <= applied.workload;
-    });
-  }, [members, search, applied]);
+      const searchableFields = [m.name, m.role, m.department]
+      if (isOwner && memberEmails[m.id]) searchableFields.push(memberEmails[m.id])
+      const matchSearch = searchableFields.some((value) =>
+        value.toLowerCase().includes(search.trim().toLowerCase()),
+      )
+      if (!matchSearch) return false
+      if (!applied) return true
+      return applied.department === 'All' || m.department === applied.department
+    })
+  }, [members, memberEmails, search, applied, isOwner])
 
-  const handleAdd = (e) => {
-    e.preventDefault();
-    const initials =
-      form.name
-        .split(' ')
-        .map((n) => n[0])
-        .join('')
-        .toUpperCase()
-        .slice(0, 2) || 'TM';
+  const handleAdd = async (event) => {
+    event.preventDefault()
+    setSaving(true)
+    setActionError('')
+    try {
+      await createTeamMember(user.workspaceId, user, form)
+      setForm({ name: '', email: '', department: '', role: '' })
+      setModal(null)
+    } catch (error) {
+      setActionError(error.message || 'Unable to add this team member.')
+    } finally {
+      setSaving(false)
+    }
+  }
 
-    const randomEfficiency = Math.floor(Math.random() * (95 - 70 + 1)) + 70;
-    const randomCompleted = Math.floor(Math.random() * 20) + 5;
-    const randomInProgress = Math.floor(Math.random() * 8) + 2;
+  const handleSaveEdit = async (event) => {
+    event.preventDefault()
+    if (!selected) return
 
-    setMembers([
-      {
-        id: Date.now(),
-        initials,
-        name: form.name,
-        email: form.email,
-        role: form.role || 'Product Designer',
-        department: form.department || 'Design',
-        phone: `+1 (555) ${Math.floor(100 + Math.random() * 900)}-${Math.floor(1000 + Math.random() * 9000)}`,
-        efficiency: randomEfficiency,
-        completed: randomCompleted,
-        inProgress: randomInProgress,
-        workload: 65,
-        status: 'On Track',
-        experience: 'Mid-Level',
-        skills: 'UI/UX',
-      },
-      ...members,
-    ]);
-    setForm({ name: '', email: '', department: '', role: '' });
-    setModal(null);
-  };
+    setSaving(true)
+    setActionError('')
+    try {
+      await updateTeamMember(user.workspaceId, selected.id, form)
+      setSelected(null)
+      setIsEditing(false)
+    } catch (error) {
+      setActionError(error.message || 'Unable to update this team member.')
+    } finally {
+      setSaving(false)
+    }
+  }
 
-  const handleSaveEdit = (e) => {
-    e.preventDefault();
-    const initials = form.name
-      .split(' ')
-      .map((n) => n[0])
-      .join('')
-      .toUpperCase()
-      .slice(0, 2);
-    setMembers(members.map((m) => (m.id === selected.id ? { ...m, ...form, initials } : m)));
-    setSelected({ ...selected, ...form, initials });
-    setIsEditing(false);
-  };
+  const handleDelete = async (member) => {
+    setSaving(true)
+    setActionError('')
+    try {
+      await deleteTeamMember(user.workspaceId, member.id)
+      setMenuId(null)
+      if (selected?.id === member.id) setSelected(null)
+    } catch (error) {
+      setActionError(error.message || 'Unable to remove this directory entry.')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   const openProfile = (member, edit = false) => {
-    setSelected(member);
-    setForm({ name: member.name, email: member.email, department: member.department, role: member.role });
-    setIsEditing(edit);
-    setMenuId(null);
-  };
+    setSelected({
+      ...member,
+      email: isOwner ? memberEmails[member.id] || '' : '',
+    })
+    setForm({
+      name: member.name,
+      email: isOwner ? memberEmails[member.id] || '' : '',
+      department: member.department,
+      role: member.role,
+    })
+    setIsEditing(edit && isOwner)
+    setMenuId(null)
+  }
+
+  const handleSendMessage = (member) => {
+    setMenuId(null)
+    setSelected(null)
+    navigate('/messages', {
+      state: {
+        recipient: {
+          ...member,
+          email: isOwner ? memberEmails[member.id] || '' : '',
+        },
+      },
+    })
+  }
+
+  const retryMembers = () => {
+    setLoading(true)
+    setLoadError('')
+    setSubscriptionAttempt((attempt) => attempt + 1)
+  }
 
   const inputClass =
-    'w-full h-10 px-3 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-white focus:outline-none focus:border-sky-600';
+    'w-full h-10 px-3 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-white focus:outline-none focus:border-sky-600'
 
   return (
     <div className="min-h-screen w-full flex flex-col bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors duration-200">
@@ -257,6 +179,12 @@ export default function TeamMembers() {
 
       <main className="flex-1 w-full bg-white dark:bg-slate-950 p-6 transition-colors duration-200">
         <div className="max-w-7xl mx-auto">
+          {actionError && (
+            <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+              {actionError}
+            </p>
+          )}
+
           {/* Top Bar */}
           <div className="flex flex-wrap items-center justify-between gap-4 mb-7">
             <div className="relative w-full sm:w-80">
@@ -282,7 +210,7 @@ export default function TeamMembers() {
             <div className="flex items-center gap-3 relative">
               <button
                 onClick={() => setModal(modal === 'filter' ? null : 'filter')}
-                className="h-11 px-4 whitespace-nowrap inline-flex items-center gap-2 text-sm font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                className="h-11 px-4 whitespace-nowrap inline-flex items-center gap-2 text-sm font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-sky-50 hover:text-sky-700 dark:hover:bg-sky-950/50 dark:hover:text-sky-300 cursor-pointer transition-colors"
               >
                 <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
                   <path strokeLinecap="round" d="M4 7h16M4 17h16" />
@@ -292,78 +220,60 @@ export default function TeamMembers() {
                 Filter
               </button>
 
-              <button
-                onClick={() => {
-                  setForm({ name: '', email: '', department: '', role: '' });
-                  setModal('add');
-                }}
-                className="h-11 px-4 whitespace-nowrap inline-flex items-center gap-2 text-sm font-medium bg-sky-700 hover:bg-sky-800 text-white rounded-lg cursor-pointer"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" d="M12 5v14M5 12h14" />
-                </svg>
-                Add Team Member
-              </button>
+              {isOwner && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActionError('')
+                    setForm({ name: '', email: '', department: '', role: '' })
+                    setModal('add')
+                  }}
+                  className="h-11 px-4 whitespace-nowrap inline-flex items-center gap-2 text-sm font-medium bg-sky-700 hover:bg-sky-800 text-white rounded-lg cursor-pointer"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" d="M12 5v14M5 12h14" />
+                  </svg>
+                  Add Team Member
+                </button>
+              )}
 
               {/* Filter Popover */}
               {modal === 'filter' && (
                 <div className="absolute right-0 top-12 w-96 max-w-[calc(100vw-3rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-6 z-40">
                   <h3 className="text-lg font-semibold mb-5">Filter</h3>
-                  <div className="grid grid-cols-2 gap-4 mb-5">
-                    {[
-                      { label: 'Department', key: 'department', opts: ['All', 'Design', 'Product', 'Engineering'] },
-                      { label: 'Experience', key: 'experience', opts: ['All', 'Junior', 'Mid-Level', 'Senior'] },
-                      { label: 'Skills', key: 'skills', opts: ['All', 'UI/UX', 'Frontend', 'Backend', 'Product Strategy'] },
-                      { label: 'Status', key: 'status', opts: ['All Statuses', 'On Track', 'Busy'] },
-                    ].map(({ label, key, opts }) => (
-                      <div key={key}>
-                        <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">{label}</label>
-                        <select
-                          value={filters[key]}
-                          onChange={(e) => setFilters({ ...filters, [key]: e.target.value })}
-                          className={inputClass}
-                        >
-                          {opts.map((o) => (
-                            <option key={o} value={o}>
-                              {o}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 rounded-xl p-4 mb-6">
-                    <label className="block text-xs font-medium mb-3">Workload</label>
-                    <input
-                      type="range"
-                      min="0"
-                      max="100"
-                      value={filters.workload}
-                      onChange={(e) => setFilters({ ...filters, workload: +e.target.value })}
-                      className="w-full accent-sky-700 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg cursor-pointer"
-                    />
-                    <div className="flex justify-between text-xs text-slate-500 mt-2">
-                      <span>0%</span>
-                      <span>Current: {filters.workload}%</span>
-                      <span>100%</span>
-                    </div>
-                  </div>
+                  <label className="mb-5 block">
+                    <span className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-slate-300">
+                      Department
+                    </span>
+                    <select
+                      value={filters.department}
+                      onChange={(event) =>
+                        setFilters({ department: event.target.value })
+                      }
+                      className={inputClass}
+                    >
+                      {['All', 'Design', 'Product', 'Engineering'].map((department) => (
+                        <option key={department} value={department}>
+                          {department}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
 
                   <div className="flex gap-3">
                     <button
                       onClick={() => {
-                        setApplied(null);
-                        setModal(null);
+                        setApplied(null)
+                        setModal(null)
                       }}
-                      className="w-1/3 h-10 text-sm font-medium border border-slate-200 dark:border-slate-700 rounded-lg cursor-pointer"
+                      className="w-1/3 h-10 text-sm font-medium border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-sky-50 hover:text-sky-700 dark:hover:bg-sky-950/50 dark:hover:text-sky-300 cursor-pointer transition-colors"
                     >
                       Cancel
                     </button>
                     <button
                       onClick={() => {
-                        setApplied(filters);
-                        setModal(null);
+                        setApplied(filters)
+                        setModal(null)
                       }}
                       className="w-2/3 h-10 text-sm font-medium bg-sky-700 hover:bg-sky-800 text-white rounded-lg cursor-pointer"
                     >
@@ -375,120 +285,116 @@ export default function TeamMembers() {
             </div>
           </div>
 
-          {/* Cards Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filtered.map((m) => (
-              <div
-                key={m.id}
-                className="relative bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl p-5 shadow-xs hover:shadow-md transition"
-              >
-                <div className="flex items-start justify-between mb-4">
-                  <div className="flex items-center gap-3.5">
-                    <div className="w-11 h-11 rounded-xl bg-slate-700 text-white font-semibold text-sm flex items-center justify-center shrink-0">
-                      {m.initials}
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-semibold">{m.name}</h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{m.role}</p>
-                    </div>
-                  </div>
-
-                  <div className="relative">
-                    <button
-                      onClick={() => setMenuId(menuId === m.id ? null : m.id)}
-                      className="w-8 h-8 rounded-full border border-slate-100 dark:border-slate-800 flex items-center justify-center text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-                    >
-                      <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                        <circle cx="6" cy="12" r="1.5" />
-                        <circle cx="12" cy="12" r="1.5" />
-                        <circle cx="18" cy="12" r="1.5" />
-                      </svg>
-                    </button>
-
-                    {menuId === m.id && (
-                      <div className="absolute right-0 mt-1.5 w-52 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg py-2 z-30 text-sm">
-                        <div className="px-4 py-1.5 text-xs font-medium text-slate-400">Team member actions</div>
-                        <button
-                          onClick={() => openProfile(m, false)}
-                          className="w-full text-left px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer"
-                        >
-                          View profile
-                        </button>
-                        <button
-                          onClick={() => setMenuId(null)}
-                          className="w-full text-left px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer"
-                        >
-                          Send message
-                        </button>
-                        <button
-                          onClick={() => openProfile(m, true)}
-                          className="w-full text-left px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer"
-                        >
-                          Edit member
-                        </button>
-                        <button
-                          onClick={() => {
-                            setMembers(members.filter((x) => x.id !== m.id));
-                            setMenuId(null);
-                          }}
-                          className="w-full text-left px-4 py-2 hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-red-600 cursor-pointer"
-                        >
-                          Remove from team
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="space-y-2 mb-4 text-xs text-slate-500 dark:text-slate-400">
-                  <div className="flex items-center gap-2.5">
-                    <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" viewBox="0 0 24 24">
-                      <rect x="3" y="5" width="18" height="14" rx="2" />
-                      <path d="M3 7l9 6 9-6" />
-                    </svg>
-                    <span className="truncate">{m.email}</span>
-                  </div>
-                  <div className="flex items-center gap-2.5">
-                    <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" viewBox="0 0 24 24">
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"
-                      />
-                    </svg>
-                    <span>{m.phone}</span>
-                  </div>
-                </div>
-
-                <div className="bg-slate-50 dark:bg-slate-950 rounded-xl p-3.5">
-                  <div className="flex justify-between text-xs mb-2">
-                    <span className="text-slate-500 dark:text-slate-400">Efficiency</span>
-                    <span className="font-semibold">{m.efficiency}%</span>
-                  </div>
-                  <div className="w-full h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden mb-2.5">
-                    <div className="h-full bg-sky-700 rounded-full" style={{ width: `${m.efficiency}%` }} />
-                  </div>
-                  <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
-                    <span>Completed: {m.completed}</span>
-                    <span>In Progress: {m.inProgress}</span>
-                  </div>
-                </div>
+          <QueryState
+            loading={loading}
+            error={loadError}
+            onRetry={retryMembers}
+            className="min-h-48"
+          >
+            {filtered.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-200 py-16 text-center text-sm text-slate-500">
+                {members.length === 0
+                  ? 'No team members yet. Add a directory entry to get started.'
+                  : 'No team members match your search or filters.'}
               </div>
-            ))}
-          </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {filtered.map((m) => (
+                  <div
+                    key={m.id}
+                    className="relative bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl p-5 shadow-xs hover:shadow-md transition"
+                  >
+                    <div className="flex items-start justify-between mb-4">
+                      <div className="flex items-center gap-3.5">
+                        <div className="w-11 h-11 rounded-xl bg-slate-700 text-white font-semibold text-sm flex items-center justify-center shrink-0">
+                          {m.initials}
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-semibold">{m.name}</h3>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{m.role}</p>
+                        </div>
+                      </div>
+
+                      <div className="relative">
+                        <button
+                          onClick={() => setMenuId(menuId === m.id ? null : m.id)}
+                          className="w-8 h-8 rounded-full border border-slate-100 dark:border-slate-800 flex items-center justify-center text-slate-400 hover:bg-sky-50 hover:text-sky-700 dark:hover:bg-sky-950/50 dark:hover:text-sky-300 cursor-pointer transition-colors"
+                        >
+                          <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                            <circle cx="6" cy="12" r="1.5" />
+                            <circle cx="12" cy="12" r="1.5" />
+                            <circle cx="18" cy="12" r="1.5" />
+                          </svg>
+                        </button>
+
+                        {menuId === m.id && (
+                          <div className="absolute right-0 mt-1.5 w-52 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg py-2 z-30 text-sm">
+                            <div className="px-4 py-1.5 text-xs font-medium text-slate-400">Team member actions</div>
+                            <button
+                              onClick={() => openProfile(m, false)}
+                              className="w-full text-left px-4 py-2 hover:bg-sky-50 hover:text-sky-700 dark:hover:bg-sky-950/50 dark:hover:text-sky-300 cursor-pointer transition-colors"
+                            >
+                              View profile
+                            </button>
+                            <button
+                              onClick={() => handleSendMessage(m)}
+                              className="w-full text-left px-4 py-2 hover:bg-sky-50 hover:text-sky-700 dark:hover:bg-sky-950/50 dark:hover:text-sky-300 cursor-pointer transition-colors"
+                            >
+                              Send message
+                            </button>
+                            {isOwner && (
+                              <>
+                                <button
+                                  onClick={() => openProfile(m, true)}
+                                  className="w-full text-left px-4 py-2 hover:bg-sky-50 hover:text-sky-700 dark:hover:bg-sky-950/50 dark:hover:text-sky-300 cursor-pointer transition-colors"
+                                >
+                                  Edit member
+                                </button>
+                                <button
+                                  onClick={() => handleDelete(m)}
+                                  disabled={saving}
+                                  className="w-full text-left px-4 py-2 hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-red-600 cursor-pointer disabled:opacity-50 transition-colors"
+                                >
+                                  Remove from directory
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2 mb-4 text-xs text-slate-500 dark:text-slate-400">
+                      <p>{m.department}</p>
+                      {isOwner && memberEmails[m.id] && (
+                        <p className="truncate">{memberEmails[m.id]}</p>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </QueryState>
         </div>
       </main>
 
       {/* Add Team Member Modal */}
       {modal === 'add' && (
-        <div onClick={() => setModal(null)} className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+        <div onClick={() => !saving && setModal(null)} className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
           <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-2xl"
           >
             <h2 className="text-lg font-semibold">Add Team Member</h2>
-            <p className="text-xs text-slate-500 mt-1 mb-5">Invite a teammate to collaborate in Flowlytics.</p>
+            <p className="text-xs text-slate-500 mt-1 mb-5">
+              Add a contact to your workspace directory. This does not create a login.
+            </p>
             <form onSubmit={handleAdd} className="space-y-4">
+              {actionError && (
+                <p role="alert" className="text-sm text-red-600">
+                  {actionError}
+                </p>
+              )}
               <div>
                 <label className="block text-xs font-medium mb-1.5">Full name</label>
                 <input
@@ -532,16 +438,18 @@ export default function TeamMembers() {
               <div className="flex justify-end gap-3 pt-3">
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={() => setModal(null)}
-                  className="h-10 px-5 text-sm font-medium border border-slate-200 dark:border-slate-700 rounded-lg cursor-pointer"
+                  className="h-10 px-5 text-sm font-medium border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-sky-50 hover:text-sky-700 dark:hover:bg-sky-950/50 dark:hover:text-sky-300 cursor-pointer disabled:opacity-50 transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="h-10 px-5 text-sm font-medium bg-sky-700 hover:bg-sky-800 text-white rounded-lg cursor-pointer"
+                  disabled={saving}
+                  className="h-10 px-5 text-sm font-medium bg-sky-700 hover:bg-sky-800 text-white rounded-lg cursor-pointer disabled:opacity-50"
                 >
-                  Send Invitation
+                  {saving ? 'Saving...' : 'Add Member'}
                 </button>
               </div>
             </form>
@@ -549,12 +457,15 @@ export default function TeamMembers() {
         </div>
       )}
 
-      {/* Member Profile Drawer */}
+      {/* Member Profile Modal */}
       {selected && (
-        <div onClick={() => setSelected(null)} className="fixed inset-0 bg-black/50 flex justify-end p-4 z-50">
+        <div
+          onClick={() => setSelected(null)}
+          className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"
+        >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm h-fit bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-2xl"
+            className="w-full max-w-md h-fit bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-2xl"
           >
             {!isEditing ? (
               <>
@@ -570,10 +481,12 @@ export default function TeamMembers() {
                   </button>
                 </div>
                 <div className="space-y-4 mt-5 text-sm">
-                  <div>
-                    <p className="text-slate-500 text-xs">Email</p>
-                    <p className="font-medium mt-0.5">{selected.email}</p>
-                  </div>
+                  {isOwner && (
+                    <div>
+                      <p className="text-slate-500 text-xs">Email</p>
+                      <p className="font-medium mt-0.5">{selected.email}</p>
+                    </div>
+                  )}
                   <div>
                     <p className="text-slate-500 text-xs">Department</p>
                     <p className="font-medium mt-0.5">{selected.department}</p>
@@ -582,30 +495,31 @@ export default function TeamMembers() {
                     <p className="text-slate-500 text-xs">Role</p>
                     <p className="font-medium mt-0.5">{selected.role}</p>
                   </div>
-                  <div>
-                    <p className="text-slate-500 text-xs">Workload</p>
-                    <p className="font-medium mt-0.5">
-                      {selected.workload}% · {selected.inProgress} active tasks · {selected.status}
-                    </p>
-                  </div>
                 </div>
                 <div className="flex justify-end gap-3 mt-6">
                   <button
-                    onClick={() => setSelected(null)}
-                    className="h-9 px-4 text-sm font-medium border border-slate-200 dark:border-slate-700 rounded-lg cursor-pointer"
+                    onClick={() => handleSendMessage(selected)}
+                    className="h-9 px-4 text-sm font-medium border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-sky-50 hover:text-sky-700 dark:hover:bg-sky-950/50 dark:hover:text-sky-300 cursor-pointer transition-colors"
                   >
                     Message
                   </button>
-                  <button
-                    onClick={() => setIsEditing(true)}
-                    className="h-9 px-5 text-sm font-medium bg-sky-700 hover:bg-sky-800 text-white rounded-lg cursor-pointer"
-                  >
-                    Edit Member
-                  </button>
+                  {isOwner && (
+                    <button
+                      onClick={() => setIsEditing(true)}
+                      className="h-9 px-5 text-sm font-medium bg-sky-700 hover:bg-sky-800 text-white rounded-lg cursor-pointer"
+                    >
+                      Edit Member
+                    </button>
+                  )}
                 </div>
               </>
             ) : (
               <form onSubmit={handleSaveEdit} className="space-y-4">
+                {actionError && (
+                  <p role="alert" className="text-sm text-red-600">
+                    {actionError}
+                  </p>
+                )}
                 <div className="flex justify-between items-center mb-2">
                   <h2 className="text-lg font-semibold">Edit Member</h2>
                   <button type="button" onClick={() => setIsEditing(false)} className="text-slate-400 text-sm cursor-pointer">
@@ -614,11 +528,11 @@ export default function TeamMembers() {
                 </div>
                 <div>
                   <label className="block text-xs text-slate-500 mb-1">Full name</label>
-                  <input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputClass} />
+                  <input type="text" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputClass} />
                 </div>
                 <div>
                   <label className="block text-xs text-slate-500 mb-1">Email</label>
-                  <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className={inputClass} />
+                  <input type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className={inputClass} />
                 </div>
                 <div>
                   <label className="block text-xs text-slate-500 mb-1">Department</label>
@@ -630,21 +544,23 @@ export default function TeamMembers() {
                 </div>
                 <div>
                   <label className="block text-xs text-slate-500 mb-1">Role</label>
-                  <input type="text" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className={inputClass} />
+                  <input type="text" required value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className={inputClass} />
                 </div>
                 <div className="flex justify-end gap-3 pt-2">
                   <button
                     type="button"
+                    disabled={saving}
                     onClick={() => setIsEditing(false)}
-                    className="h-9 px-4 text-sm font-medium border border-slate-200 dark:border-slate-700 rounded-lg cursor-pointer"
+                    className="h-9 px-4 text-sm font-medium border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-sky-50 hover:text-sky-700 dark:hover:bg-sky-950/50 dark:hover:text-sky-300 cursor-pointer disabled:opacity-50 transition-colors"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="h-9 px-5 text-sm font-medium bg-sky-700 hover:bg-sky-800 text-white rounded-lg cursor-pointer"
+                    disabled={saving}
+                    className="h-9 px-5 text-sm font-medium bg-sky-700 hover:bg-sky-800 text-white rounded-lg cursor-pointer disabled:opacity-50"
                   >
-                    Save
+                    {saving ? 'Saving...' : 'Save'}
                   </button>
                 </div>
               </form>
@@ -653,5 +569,5 @@ export default function TeamMembers() {
         </div>
       )}
     </div>
-  );
+  )
 }

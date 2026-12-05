@@ -1,13 +1,44 @@
 # Flowlytics API Contract
 
-Frontend: React. All API calls live in `src/services/api.js`.
-Each function has a commented `request(...)` line showing the expected endpoint.
-To connect: replace the mock body with that line and set `VITE_API_URL` in `.env`.
+Frontend: React. The legacy REST-shaped service calls live in `src/services/api.js`.
+Tasks, Projects, Calendar, messaging, the team directory, and email/password
+authentication use the Firebase Web SDK; other feature areas may still return
+mock data until individually migrated.
+The Dashboard uses live workspace task and project data for its summary cards
+and task charts. Team Activity and Website Redesign remain demo widgets.
 
 ## Conventions
 - JSON, camelCase keys, dates in ISO 8601 UTC (`2026-11-12T10:30:00Z`).
 - Errors: non-2xx status with body `{ "message": "Human readable error" }`.
-- Auth: TBD (Login/Logout not built yet).
+- Authentication: Firebase Email/Password; each new account owns a workspace.
+
+## Firestore-backed Projects
+Projects are stored in `workspaces/{workspaceId}/projects/{projectId}`.
+The signed-in user's workspace ID is read from `users/{uid}`. Firestore document
+IDs are the project IDs used by the UI. New workspaces are empty; mock project
+data is not imported.
+
+Each project document includes `name`, `description`, `owner`, `ownerUid`,
+`assignees`, `status`, `priority`, `progress`, `startDate`, `dueDate`,
+`archived`, `createdBy`, `createdAt`, and `updatedAt`. Security rules restrict
+access to workspace members and validate project writes.
+
+## Firestore-backed Tasks
+Tasks are stored at `workspaces/{workspaceId}/tasks/{taskId}`. The signed-in
+user's workspace ID is read from `users/{uid}`. The Tasks page subscribes to
+workspace tasks ordered newest first and supports create, edit, and delete.
+New workspaces start empty; previous local or mock tasks are not migrated.
+
+Each task document includes `title`, `description`, `assignee`, `priority`,
+`status`, `dueDate`, `progress`, `createdBy`, `createdAt`, and `updatedAt`.
+Priority is `High`, `Medium`, or `Low`; status is `To Do`, `In Progress`, or
+`Completed`. Firestore rules restrict access to workspace members and validate
+task writes.
+
+The Dashboard subscribes to these task documents for task status and priority
+distributions. Project summary cards use the workspace's project documents and
+the same active, progress, due-date, and at-risk calculations as the Projects
+page.
 
 ## User
 ### GET /me
@@ -62,36 +93,15 @@ Level: 0 = low, 1 = medium, 2 = high. Slots are ordered top to bottom.
 }
 ```
 
-## Messages
-### GET /conversations
-Sorted by `lastMessage.createdAt`, newest first.
-```json
-[{
-  "id": 1,
-  "name": "Sarah Johnson",
-  "email": "sarah.johnson@example.com",
-  "online": true,
-  "unread": 2,
-  "lastMessage": { "text": "I've completed the schema changes", "createdAt": "2026-11-12T10:25:00Z" }
-}]
-```
-
-### GET /conversations/:id/messages
-Oldest first.
-```json
-[{
-  "id": 10,
-  "isMine": false,
-  "text": "Hi! I wanted to update you",
-  "createdAt": "2026-11-12T10:30:00Z",
-}]
-```
-
-### POST /conversations/:id/messages
-`multipart/form-data`: `text` (string, may be empty when files are sent) and `files` (0..n).
-Returns the created message (same shape as above).
+## Firestore-backed Messaging
+Authenticated users can message any account in `userDirectory/{uid}`. That
+directory exposes registered users' display names and email addresses to signed-in
+users; each account is published when it signs in. Conversations are stored at
+`conversations/{sortedUid1_sortedUid2}` and contain exactly two participant UIDs,
+per-user unread counts, a last-message preview, and timestamps. Messages are
+stored at `conversations/{conversationId}/messages/{messageId}` and are readable
+only by those participants. Messaging is text-only; Firestore rules reject
+messages with attachments. Users can paste links hosted by an external service.
 
 ## Not built yet
-- Login / Sign up / Logout
-- New conversation (the "New message" button)
-- Actions of the "..." menus (edit, archive, delete, mute, ...)
+- Actions of the "..." menus outside Projects (edit, archive, delete, mute, ...)

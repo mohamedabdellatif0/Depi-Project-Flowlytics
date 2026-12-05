@@ -1,96 +1,37 @@
 import { useState, useRef, useEffect } from "react";
+import { filterTasksByDateRange } from "../../../utils/filterTasksByDateRange";
 
 const TIME_RANGES = {
-  "30d": {
-    label: "Last 30 Days",
-    statuses: [
-      {
-        key: "in-progress",
-        label: "In Progress",
-        percent: 67,
-        dotColor: "#1d6fd6",
-        lineColor: "#1d6fd6",
-        boxClass: "bg-slate-200/75",
-      },
-      {
-        key: "completed",
-        label: "Completed",
-        percent: 24,
-        dotColor: "#059669",
-        lineColor: "#059669",
-        boxClass: "bg-emerald-100/70",
-      },
-      {
-        key: "overdue",
-        label: "Overdue",
-        percent: 9,
-        dotColor: "#9a3412",
-        lineColor: "#9a3412",
-        boxClass: "bg-amber-100/70",
-      },
-    ],
-  },
-  "7d": {
-    label: "Last 7 Days",
-    statuses: [
-      {
-        key: "in-progress",
-        label: "In Progress",
-        percent: 61,
-        dotColor: "#1d6fd6",
-        lineColor: "#1d6fd6",
-        boxClass: "bg-slate-200/75",
-      },
-      {
-        key: "completed",
-        label: "Completed",
-        percent: 31,
-        dotColor: "#059669",
-        lineColor: "#059669",
-        boxClass: "bg-emerald-100/70",
-      },
-      {
-        key: "overdue",
-        label: "Overdue",
-        percent: 8,
-        dotColor: "#9a3412",
-        lineColor: "#9a3412",
-        boxClass: "bg-amber-100/70",
-      },
-    ],
-  },
-  "90d": {
-    label: "Last 90 Days",
-    statuses: [
-      {
-        key: "in-progress",
-        label: "In Progress",
-        percent: 54,
-        dotColor: "#1d6fd6",
-        lineColor: "#1d6fd6",
-        boxClass: "bg-slate-200/75",
-      },
-      {
-        key: "completed",
-        label: "Completed",
-        percent: 38,
-        dotColor: "#059669",
-        lineColor: "#059669",
-        boxClass: "bg-emerald-100/70",
-      },
-      {
-        key: "overdue",
-        label: "Overdue",
-        percent: 8,
-        dotColor: "#9a3412",
-        lineColor: "#9a3412",
-        boxClass: "bg-amber-100/70",
-      },
-    ],
-  },
+  "30d": "Last 30 Days",
+  "7d": "Last 7 Days",
+  "90d": "Last 90 Days",
 };
 
-export default function TaskStatus() {
+const STATUS_TYPES = [
+  {
+    key: "in-progress",
+    label: "In Progress",
+    dotColor: "#1d6fd6",
+    lineColor: "#1d6fd6",
+    boxClass: "bg-slate-200/75",
+  },
+  {
+    key: "completed",
+    label: "Completed",
+    dotColor: "#059669",
+    lineColor: "#059669",
+    boxClass: "bg-emerald-100/70",
+  },
+  {
+    key: "overdue",
+    label: "Overdue",
+    dotColor: "#9a3412",
+    lineColor: "#9a3412",
+    boxClass: "bg-amber-100/70",
+  },
+];
+
+export default function TaskStatus({ tasks = [], loading = false }) {
   const [rangeKey, setRangeKey] = useState("30d");
   const [menuOpen, setMenuOpen] = useState(false);
   const [subMenu, setSubMenu] = useState(null);
@@ -101,7 +42,25 @@ export default function TaskStatus() {
   const menuRef = useRef(null);
 
   const currentRange = TIME_RANGES[rangeKey];
-  const statuses = currentRange.statuses;
+  const rangeTasks = filterTasksByDateRange(tasks, rangeKey);
+  const total = rangeTasks.length;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const statuses = STATUS_TYPES.map((status) => {
+    const count = rangeTasks.filter((task) => {
+      if (status.key !== "overdue") return task.status === status.label;
+      if (task.status === "Completed" || !task.dueDate) return false;
+
+      const dueDate = new Date(`${task.dueDate}T00:00:00`);
+      return !Number.isNaN(dueDate.getTime()) && dueDate < today;
+    }).length;
+
+    return {
+      ...status,
+      count,
+      percent: total ? Math.round((count / total) * 100) : 0,
+    };
+  });
 
   const triggerToast = (msg) => {
     setToast(msg);
@@ -136,7 +95,7 @@ export default function TaskStatus() {
   const handleSelectTimeRange = (nextKey) => {
     setRangeKey(nextKey);
     closeAllMenus();
-    triggerToast(`Time range changed to ${TIME_RANGES[nextKey].label}`);
+    triggerToast(`Time range changed to ${TIME_RANGES[nextKey]}`);
   };
 
   const downloadFile = (content, fileName, mimeType) => {
@@ -155,8 +114,12 @@ export default function TaskStatus() {
     closeAllMenus();
     if (format === "csv") {
       const rows = [
-        ["Status", "Percentage", "Time Range"],
-        ...statuses.map((s) => [s.label, `${s.percent}%`, currentRange.label]),
+        ["Status", "Count", "Percentage"],
+        ...statuses.map((status) => [
+          status.label,
+          status.count,
+          `${status.percent}%`,
+        ]),
       ];
       downloadFile(
         rows.map((r) => r.join(",")).join("\n"),
@@ -167,7 +130,7 @@ export default function TaskStatus() {
     } else if (format === "json") {
       downloadFile(
         JSON.stringify(
-          { timeRange: currentRange.label, distribution: statuses },
+          { timeRange: currentRange, totalTasks: total, distribution: statuses },
           null,
           2
         ),
@@ -194,7 +157,12 @@ export default function TaskStatus() {
     <div className="relative rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
 
       <div className="flex items-start justify-between gap-4">
-        <h3 className="text-xl font-bold text-slate-900">Task Status Distribution</h3>
+        <div>
+          <h3 className="text-xl font-bold text-slate-900">Task Status Distribution</h3>
+          <p className="mt-1 text-xs text-slate-500">
+            Based on {loading ? '…' : total} tasks
+          </p>
+        </div>
 
         <div className="relative" ref={menuRef}>
           <button
@@ -217,7 +185,7 @@ export default function TaskStatus() {
               role="menu"
               className="absolute right-0 z-30 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl"
             >
-              /* View Details */
+
               <button
                 type="button"
                 role="menuitem"
@@ -264,7 +232,7 @@ export default function TaskStatus() {
                             active ? "bg-[#dce8f7]/70 font-medium text-[#1b64ab]" : ""
                           }`}
                         >
-                          <span>{cfg.label}</span>
+                          <span>{cfg}</span>
                           {active && <span className="text-xs font-semibold">✓</span>}
                         </button>
                       );
@@ -316,7 +284,6 @@ export default function TaskStatus() {
                 )}
               </div>
 
-              /* Refresh */
               <button
                 type="button"
                 role="menuitem"
@@ -360,8 +327,11 @@ export default function TaskStatus() {
 
             <div className="text-[15px] text-slate-500">{item.label}</div>
             <div className="mt-1 text-2xl font-bold text-slate-900">
-              {item.percent}%
+              {loading ? '…' : `${item.percent}%`}
             </div>
+            <p className="mt-1 text-xs text-slate-500">
+              {loading ? '…' : `${item.count} tasks`}
+            </p>
             <div className={`mt-3 h-14 w-full rounded-xl ${item.boxClass}`} />
           </div>
         ))}
@@ -382,7 +352,7 @@ export default function TaskStatus() {
                 <h4 className="text-lg font-bold text-slate-900">
                   Task Status Details
                 </h4>
-                <p className="text-xs text-slate-500">{currentRange.label}</p>
+                <p className="text-xs text-slate-500">{currentRange}</p>
               </div>
               <button
                 type="button"
@@ -406,7 +376,9 @@ export default function TaskStatus() {
                     />
                     {s.label}
                   </div>
-                  <span className="font-bold text-slate-900">{s.percent}%</span>
+                  <span className="font-bold text-slate-900">
+                    {s.count} tasks ({s.percent}%)
+                  </span>
                 </div>
               ))}
             </div>

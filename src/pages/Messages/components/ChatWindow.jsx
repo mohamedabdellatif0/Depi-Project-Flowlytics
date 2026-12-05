@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Paperclip, Smile, Send, X, FileText } from 'lucide-react'
+import { Smile, Send } from 'lucide-react'
 import Avatar from '../../../components/ui/Avatar'
 import MoreMenu from '../../../components/ui/MoreMenu'
 import QueryState from '../../../components/ui/QueryState'
 import useApi from '../../../hooks/useApi'
 import useCurrentUser from '../../../hooks/useCurrentUser'
-import { getMessages, sendMessage } from '../../../services/api'
+import { getMessages, sendMessage } from '../../../services/messages'
 import { clockTime, getInitials } from '../../../utils/format'
-import ConversationDetails from './ConversationDetails'
 
 const actions = [
   'View conversation',
@@ -22,54 +21,16 @@ const emojis = [
   '🎉', '🔥', '❤️', '⭐', '✅', '🚀', '😢', '😡',
 ]
 
-function Attachments({ attachments, onLight }) {
-  if (!attachments?.length) return null
-
-  const images = attachments.filter((file) => file.isImage)
-  const files = attachments.filter((file) => !file.isImage)
-
-  return (
-    <div className="mb-3 flex flex-col gap-2">
-      {images.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {images.map((file, i) => (
-            <img
-              key={i}
-              src={file.url}
-              alt={file.name}
-              className="h-16 w-20 rounded-md object-cover"
-            />
-          ))}
-        </div>
-      )}
-
-      {files.map((file, i) => (
-        <div
-          key={i}
-          className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs ${
-            onLight ? 'bg-white/20' : 'bg-white/60'
-          }`}
-        >
-          <FileText size={16} />
-          <span className="truncate">{file.name}</span>
-        </div>
-      ))}
-    </div>
-  )
-}
-
 export default function ChatWindow({ conversation, onSent }) {
   const fetchMessages = useCallback(() => getMessages(conversation.id), [conversation.id])
   const { data: messages, setData, loading, error, reload } = useApi(fetchMessages)
 
   const [text, setText] = useState('')
-  const [pending, setPending] = useState([])
   const [emojiOpen, setEmojiOpen] = useState(false)
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState('')
 
   const bottomRef = useRef(null)
-  const fileRef = useRef(null)
   const inputRef = useRef(null)
   const emojiRef = useRef(null)
 
@@ -89,21 +50,6 @@ export default function ChatWindow({ conversation, onSent }) {
     return () => document.removeEventListener('mousedown', onClickOutside)
   }, [])
 
-  const pickFiles = (e) => {
-    const picked = Array.from(e.target.files).map((file) => ({
-      file,
-      url: URL.createObjectURL(file),
-      isImage: file.type.startsWith('image/'),
-    }))
-    setPending((prev) => [...prev, ...picked])
-    e.target.value = ''
-  }
-
-  const removeFile = (index) => {
-    URL.revokeObjectURL(pending[index].url)
-    setPending((prev) => prev.filter((_, i) => i !== index))
-  }
-
   const addEmoji = (emoji) => {
     setText((t) => t + emoji)
     inputRef.current?.focus()
@@ -111,25 +57,24 @@ export default function ChatWindow({ conversation, onSent }) {
 
   const send = async () => {
     const value = text.trim()
-    if ((!value && pending.length === 0) || sending) return
+    if (!value || sending) return
 
     setSending(true)
     setSendError('')
 
     try {
-      const message = await sendMessage(conversation.id, {
-        text: value,
-        files: pending.map((p) => p.file),
-      })
+      const message = await sendMessage(conversation.id, { text: value })
       setData((list) => [...(list ?? []), message])
       onSent(conversation.id, message)
 
-      pending.forEach((p) => URL.revokeObjectURL(p.url))
       setText('')
-      setPending([])
       setEmojiOpen(false)
     } catch (err) {
-      setSendError(err.message || 'Failed to send the message')
+      setSendError(
+        err.code
+          ? `${err.message} (${err.code})`
+          : err.message || 'Failed to send the message',
+      )
     } finally {
       setSending(false)
     }
@@ -166,7 +111,7 @@ export default function ChatWindow({ conversation, onSent }) {
               </div>
             )}
 
-            {messages?.map(({ id, isMine, text, createdAt, attachments }) =>
+            {messages?.map(({ id, isMine, text, createdAt }) =>
               isMine ? (
                 <div key={id} className="flex justify-end">
                   <div className="flex max-w-[70%] flex-col items-end">
@@ -174,7 +119,6 @@ export default function ChatWindow({ conversation, onSent }) {
                       {myName} • {clockTime(createdAt)}
                     </p>
                     <div className="rounded-xl bg-primary px-4 py-3 text-sm text-white">
-                      <Attachments attachments={attachments} onLight />
                       {text}
                     </div>
                   </div>
@@ -187,7 +131,6 @@ export default function ChatWindow({ conversation, onSent }) {
                       {conversation.name} • {clockTime(createdAt)}
                     </p>
                     <div className="rounded-xl bg-bubble-in px-4 py-3 text-sm text-slate-800">
-                      <Attachments attachments={attachments} />
                       {text}
                     </div>
                   </div>
@@ -200,51 +143,18 @@ export default function ChatWindow({ conversation, onSent }) {
       </div>
 
       <div>
-        {pending.length > 0 && (
-          <div className="mb-3 flex flex-wrap gap-2">
-            {pending.map((item, i) => (
-              <div
-                key={item.url}
-                className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs text-slate-600"
-              >
-                {item.isImage ? (
-                  <img src={item.url} alt="" className="h-6 w-6 rounded object-cover" />
-                ) : (
-                  <FileText size={14} />
-                )}
-                <span className="max-w-[10rem] truncate">{item.file.name}</span>
-                <button
-                  onClick={() => removeFile(i)}
-                  className="text-slate-400 hover:text-danger"
-                  aria-label="Remove attachment"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
         <div className="flex items-center gap-6">
           <div className="flex h-14 flex-1 items-center gap-3 rounded-xl border border-line px-4">
             <input
               ref={inputRef}
               type="text"
               value={text}
+              maxLength={5000}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && send()}
               placeholder="Type a message..."
               className="flex-1 bg-transparent text-sm text-slate-700 outline-none placeholder:text-slate-400"
             />
-
-            <input ref={fileRef} type="file" multiple hidden onChange={pickFiles} />
-            <button
-              onClick={() => fileRef.current?.click()}
-              className="text-slate-500 hover:text-primary"
-              aria-label="Attach file"
-            >
-              <Paperclip size={18} />
-            </button>
 
             <div ref={emojiRef} className="relative">
               <button
@@ -273,7 +183,7 @@ export default function ChatWindow({ conversation, onSent }) {
 
           <button
             onClick={send}
-            disabled={sending}
+            disabled={sending || !text.trim()}
             className="flex h-11 w-[4.5rem] shrink-0 items-center justify-center rounded-xl bg-primary text-white shadow-[0_3px_8px_rgba(34,114,184,0.35)] transition-opacity hover:opacity-90 disabled:opacity-60"
             aria-label="Send message"
           >

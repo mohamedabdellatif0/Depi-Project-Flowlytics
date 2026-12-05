@@ -5,6 +5,7 @@ const emptyForm = {
   title: '',
   description: '',
   assignee: '',
+  projectId: '',
   priority: 'Medium',
   status: 'To Do',
   dueDate: '',
@@ -14,7 +15,7 @@ const emptyForm = {
 const inputClass =
   'w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-[#2171B5]'
 
-function TaskForm({ editingTask, onClose, onSave }) {
+function TaskForm({ editingTask, projects, projectsLoading, projectsError, onClose, onSave, saving }) {
   const [form, setForm] = useState(
     editingTask ? { ...emptyForm, ...editingTask } : emptyForm
   )
@@ -25,7 +26,7 @@ function TaskForm({ editingTask, onClose, onSave }) {
 
   function handleSubmit(event) {
     event.preventDefault()
-    if (!form.title.trim() || !form.assignee.trim()) return
+    if (!form.title.trim() || !form.assignee.trim() || !form.projectId) return
 
     onSave({
       ...form,
@@ -53,6 +54,7 @@ function TaskForm({ editingTask, onClose, onSave }) {
           <button
             type="button"
             onClick={onClose}
+            disabled={saving}
             className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
             aria-label="Close"
           >
@@ -65,6 +67,7 @@ function TaskForm({ editingTask, onClose, onSave }) {
             Title
             <input
               required
+              maxLength={150}
               value={form.title}
               onChange={(e) => handleChange('title', e.target.value)}
               className={`${inputClass} mt-1.5`}
@@ -76,6 +79,7 @@ function TaskForm({ editingTask, onClose, onSave }) {
             Description
             <textarea
               rows={3}
+              maxLength={2000}
               value={form.description}
               onChange={(e) => handleChange('description', e.target.value)}
               className={`${inputClass} mt-1.5 resize-none`}
@@ -87,11 +91,41 @@ function TaskForm({ editingTask, onClose, onSave }) {
             Assignee
             <input
               required
+              maxLength={100}
               value={form.assignee}
               onChange={(e) => handleChange('assignee', e.target.value)}
               className={`${inputClass} mt-1.5`}
               placeholder="Assignee name"
             />
+          </label>
+
+          <label className="block text-sm font-medium text-slate-700">
+            Project
+            <select
+              required
+              value={form.projectId}
+              onChange={(e) => handleChange('projectId', e.target.value)}
+              className={`${inputClass} mt-1.5`}
+              disabled={projectsLoading || projects.length === 0}
+            >
+              <option value="">
+                {projectsLoading ? 'Loading projects...' : 'Select a project'}
+              </option>
+              {projects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.name}
+                </option>
+              ))}
+            </select>
+            {projectsError ? (
+              <span role="alert" className="mt-1 block text-xs text-red-600">
+                {projectsError}
+              </span>
+            ) : projects.length === 0 && !projectsLoading ? (
+              <span className="mt-1 block text-xs text-amber-700">
+                Create an active project before adding a task.
+              </span>
+            ) : null}
           </label>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -151,15 +185,17 @@ function TaskForm({ editingTask, onClose, onSave }) {
           <button
             type="button"
             onClick={onClose}
+            disabled={saving}
             className="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="rounded-lg bg-[#2171B5] px-4 py-2 text-sm font-medium text-white hover:bg-[#1b5e96]"
+            disabled={saving}
+            className="rounded-lg bg-[#2171B5] px-4 py-2 text-sm font-medium text-white hover:bg-[#1b5e96] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {editingTask ? 'Save Changes' : 'Add Task'}
+            {saving ? 'Saving...' : editingTask ? 'Save Changes' : 'Add Task'}
           </button>
         </div>
       </form>
@@ -167,15 +203,28 @@ function TaskForm({ editingTask, onClose, onSave }) {
   )
 }
 
-function TaskModal({ isOpen, onClose, onSave, editingTask }) {
+function TaskModal({
+  isOpen,
+  onClose,
+  onSave,
+  editingTask,
+  projects = [],
+  projectsLoading = false,
+  projectsError = '',
+  saving = false,
+}) {
   if (!isOpen) return null
 
   return (
     <TaskForm
       key={editingTask ? editingTask.id : 'new-task'}
       editingTask={editingTask}
+      projects={projects}
+      projectsLoading={projectsLoading}
+      projectsError={projectsError}
       onClose={onClose}
       onSave={onSave}
+      saving={saving}
     />
   )
 }

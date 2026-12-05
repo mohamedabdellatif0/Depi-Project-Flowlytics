@@ -3,9 +3,13 @@ import { MessageSquarePlus } from 'lucide-react'
 import Header from '../../components/layout/Header'
 import { publishUnreadCount } from '../../hooks/useUnreadCount'
 import useApi from '../../hooks/useApi'
-import { getConversations } from '../../services/api'
+import {
+  getConversations,
+  markConversationAsRead,
+} from '../../services/messages'
 import RecentMessages from './components/RecentMessages'
 import ChatWindow from './components/ChatWindow'
+import NewMessageModal from './components/NewMessageModal'
 
 export default function Messages() {
   const { data, setData, loading, error, reload } = useApi(getConversations)
@@ -21,9 +25,15 @@ export default function Messages() {
   }, [data])
   
 
-  const handleSelect = (id) => {
+  const handleSelect = async (id) => {
     setSelectedId(id)
     setData((list) => list.map((c) => (c.id === id ? { ...c, unread: 0 } : c)))
+
+    try {
+      await markConversationAsRead(id)
+    } catch (error) {
+      console.error('Failed to mark conversation as read:', error)
+    }
   }
 
   const handleCreated = (conversation) => {
@@ -39,7 +49,7 @@ export default function Messages() {
       const updated = {
         ...target,
         lastMessage: {
-          text: message.text || `📎 ${message.attachments[0].name}`,
+          text: message.text,
           createdAt: message.createdAt,
         },
       }
@@ -49,7 +59,7 @@ export default function Messages() {
 
   return (
     <div className="flex h-[calc(100vh-3rem)] flex-col">
-      <Header title="Messages" subtitle="Communicate with your team members" />
+      <Header title="Messages" subtitle="Message registered Flowlytics users" />
 
       <div className="grid min-h-0 flex-1 gap-6 lg:grid-cols-[1fr_1.85fr]">
         <RecentMessages
@@ -73,7 +83,7 @@ export default function Messages() {
             </span>
             <h3 className="mt-4 text-lg font-medium text-slate-900">No messages yet</h3>
             <p className="mt-1 text-sm text-slate-500">
-              Start a conversation with your team members
+              Start a conversation with a registered user
             </p>
             <button
               onClick={() => setModalOpen(true)}

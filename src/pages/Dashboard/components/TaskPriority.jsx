@@ -1,47 +1,24 @@
 import { useState, useRef, useEffect } from "react";
+import { filterTasksByDateRange } from "../../../utils/filterTasksByDateRange";
 
 const DATE_RANGES = {
-  "7d": {
-    label: "Last 7 Days",
-    items: [
-      { key: "high", label: "High Priority", count: 14, color: "#ef4444" },
-      { key: "medium", label: "Medium Priority", count: 9, color: "#f59e0b" },
-      { key: "low", label: "Low Priority", count: 6, color: "#3b82f6" },
-    ],
-  },
-  "30d": {
-    label: "Last 30 Days",
-    items: [
-      { key: "high", label: "High Priority", count: 40, color: "#ef4444" },
-      { key: "medium", label: "Medium Priority", count: 26, color: "#f59e0b" },
-      { key: "low", label: "Low Priority", count: 18, color: "#3b82f6" },
-    ],
-  },
-  "90d": {
-    label: "Last 90 Days",
-    items: [
-      { key: "high", label: "High Priority", count: 95, color: "#ef4444" },
-      { key: "medium", label: "Medium Priority", count: 61, color: "#f59e0b" },
-      { key: "low", label: "Low Priority", count: 42, color: "#3b82f6" },
-    ],
-  },
-  "this-month": {
-    label: "This Month",
-    items: [
-      { key: "high", label: "High Priority", count: 32, color: "#ef4444" },
-      { key: "medium", label: "Medium Priority", count: 21, color: "#f59e0b" },
-      { key: "low", label: "Low Priority", count: 15, color: "#3b82f6" },
-    ],
-  },
+  "7d": "Last 7 Days",
+  "30d": "Last 30 Days",
+  "90d": "Last 90 Days",
+  "this-month": "This Month",
 };
 
-function DonutChart({ items, total }) {
+const PRIORITIES = [
+  { key: "high", label: "High Priority", color: "#ef4444" },
+  { key: "medium", label: "Medium Priority", color: "#f59e0b" },
+  { key: "low", label: "Low Priority", color: "#3b82f6" },
+];
+
+function DonutChart({ items, total, loading }) {
   const size = 186;
   const strokeWidth = 28;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
-
-  let cumulativePercent = 0;
 
   return (
     <div className="relative flex items-center justify-center">
@@ -61,11 +38,13 @@ function DonutChart({ items, total }) {
           strokeWidth={strokeWidth}
         />
 
-        {items.map((item) => {
+        {items.map((item, index) => {
           const percent = total > 0 ? item.count / total : 0;
           const dashLength = percent * circumference;
-          const dashOffset = -cumulativePercent * circumference;
-          cumulativePercent += percent;
+          const previousPercent = items
+            .slice(0, index)
+            .reduce((sum, previous) => sum + (total > 0 ? previous.count / total : 0), 0);
+          const dashOffset = -previousPercent * circumference;
 
           return (
             <circle
@@ -85,14 +64,20 @@ function DonutChart({ items, total }) {
       </svg>
 
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span className="text-2xl font-bold text-slate-900">{total}</span>
+        <span className="text-2xl font-bold text-slate-900">
+          {loading ? "…" : total}
+        </span>
         <span className="text-xs font-medium text-slate-500">Total Tasks</span>
       </div>
     </div>
   );
 }
 
-export default function TaskPriority({ onNavigateToTasks }) {
+export default function TaskPriority({
+  tasks = [],
+  loading = false,
+  onNavigateToTasks,
+}) {
   const [rangeKey, setRangeKey] = useState("30d");
   const [menuOpen, setMenuOpen] = useState(false);
   const [subMenu, setSubMenu] = useState(null);
@@ -103,8 +88,14 @@ export default function TaskPriority({ onNavigateToTasks }) {
   const menuRef = useRef(null);
 
   const currentRange = DATE_RANGES[rangeKey];
-  const items = currentRange.items;
-  const totalTasks = items.reduce((acc, item) => acc + item.count, 0);
+  const rangeTasks = filterTasksByDateRange(tasks, rangeKey);
+  const items = PRIORITIES.map((priority) => ({
+    ...priority,
+    count: rangeTasks.filter(
+      (task) => task.priority?.toLowerCase() === priority.key,
+    ).length,
+  }));
+  const totalTasks = rangeTasks.length;
 
   const triggerToast = (message) => {
     setToast(message);
@@ -143,7 +134,7 @@ export default function TaskPriority({ onNavigateToTasks }) {
   const handleSelectDateRange = (nextKey) => {
     setRangeKey(nextKey);
     closeAllMenus();
-    triggerToast(`Date range updated to ${DATE_RANGES[nextKey].label}`);
+    triggerToast(`Date range updated to ${DATE_RANGES[nextKey]}`);
   };
 
   const downloadFile = (content, fileName, mimeType) => {
@@ -167,7 +158,7 @@ export default function TaskPriority({ onNavigateToTasks }) {
         ...items.map((item) => {
           const pct =
             totalTasks > 0 ? ((item.count / totalTasks) * 100).toFixed(1) : "0.0";
-          return [item.label, item.count, `${pct}%`, currentRange.label];
+          return [item.label, item.count, `${pct}%`, currentRange];
         }),
       ];
       const csvString = rows.map((row) => row.join(",")).join("\n");
@@ -179,7 +170,7 @@ export default function TaskPriority({ onNavigateToTasks }) {
     if (format === "json") {
       const payload = {
         widget: "Task Priority",
-        dateRange: currentRange.label,
+        dateRange: currentRange,
         totalTasks,
         distribution: items.map(({ key, label, count }) => ({
           key,
@@ -200,7 +191,7 @@ export default function TaskPriority({ onNavigateToTasks }) {
 
     if (format === "summary") {
       const lines = [
-        `Task Priority Summary (${currentRange.label})`,
+        `Task Priority Summary (${currentRange})`,
         `Total Tasks: ${totalTasks}`,
         ...items.map((i) => `- ${i.label}: ${i.count}`),
       ].join("\n");
@@ -227,7 +218,7 @@ export default function TaskPriority({ onNavigateToTasks }) {
         <div>
           <h3 className="text-lg font-semibold text-slate-900">Task Priority</h3>
           <p className="text-sm text-slate-500">
-            Distribution by priority level • {currentRange.label}
+            Distribution by priority level • {currentRange}
           </p>
         </div>
 
@@ -301,7 +292,7 @@ export default function TaskPriority({ onNavigateToTasks }) {
                             isActive ? "bg-[#e8f1fb]/70 font-medium text-[#1d6fd6]" : ""
                           }`}
                         >
-                          <span>{cfg.label}</span>
+                          <span>{cfg}</span>
                           {isActive && <span className="text-xs font-semibold">✓</span>}
                         </button>
                       );
@@ -365,7 +356,6 @@ export default function TaskPriority({ onNavigateToTasks }) {
                 )}
               </div>
 
-             /* Refresh */
               <button
                 type="button"
                 role="menuitem"
@@ -395,7 +385,7 @@ export default function TaskPriority({ onNavigateToTasks }) {
           isRefreshing ? "opacity-50" : "opacity-100"
         }`}
       >
-        <DonutChart items={items} total={totalTasks} />
+        <DonutChart items={items} total={totalTasks} loading={loading} />
       </div>
 
       
@@ -407,7 +397,9 @@ export default function TaskPriority({ onNavigateToTasks }) {
               style={{ backgroundColor: item.color }}
             />
             <span className="text-slate-600">{item.label}:</span>
-            <span className="font-semibold text-slate-900">{item.count}</span>
+            <span className="font-semibold text-slate-900">
+              {loading ? "…" : item.count}
+            </span>
           </div>
         ))}
       </div>
@@ -427,7 +419,7 @@ export default function TaskPriority({ onNavigateToTasks }) {
                 <h4 className="text-base font-semibold text-slate-900">
                   Task Priority Breakdown
                 </h4>
-                <p className="text-xs text-slate-500">{currentRange.label}</p>
+                <p className="text-xs text-slate-500">{currentRange}</p>
               </div>
               <button
                 type="button"

@@ -1,38 +1,47 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
+import TeamMemberPicker from './TeamMemberPicker'
 
 const STATUS_OPTIONS = ['On Track', 'In Progress', 'On Hold', 'In Review', 'Completed']
 
-export default function EditProject({ open, project, onClose, onSave }) {
+export default function EditProject({
+  open,
+  project,
+  onClose,
+  onSave,
+  teamMembers = [],
+  teamMembersLoading = false,
+  teamMembersError = '',
+  onRetryTeamMembers,
+  saving = false,
+  error = '',
+}) {
   const [description, setDescription] = useState(
-    project?.description || 'Refresh the marketing website and improve conversion.',
+    project?.description || '',
   )
-  const [status, setStatus] = useState(project?.status || 'On Track')
-  const [owner, setOwner] = useState(project?.assignees?.[0]?.name || 'Sarah Johnson')
+  const [status, setStatus] = useState(project?.status || 'In Progress')
   const [progress, setProgress] = useState(project?.progress || 0)
-  const [startDate, setStartDate] = useState(project?.startDate || '2026-09-15')
-  const [dueDate, setDueDate] = useState(project?.dueDate || '2026-11-20')
+  const [startDate, setStartDate] = useState(project?.startDate || '')
+  const [dueDate, setDueDate] = useState(project?.dueDate || '')
+  const [selectedMemberIds, setSelectedMemberIds] = useState(() =>
+    (project?.assignees || [])
+      .filter((assignee) => assignee.directoryId)
+      .map((assignee) => assignee.directoryId),
+  )
 
   useEffect(() => {
     if (!open) return
     const handleEscape = (event) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape' && !saving) onClose()
     }
     document.addEventListener('keydown', handleEscape)
     return () => document.removeEventListener('keydown', handleEscape)
-  }, [open, onClose])
+  }, [open, onClose, saving])
 
   if (!open || !project) return null
 
   const handleSubmit = (event) => {
     event.preventDefault()
-    const cleanOwner = owner.trim()
-    const initials = cleanOwner
-      .split(' ')
-      .map((name) => name[0])
-      .join('')
-      .slice(0, 2)
-      .toUpperCase()
 
     onSave({
       ...project,
@@ -41,12 +50,7 @@ export default function EditProject({ open, project, onClose, onSave }) {
       progress: Number(progress),
       startDate,
       dueDate,
-      assignees: project.assignees?.length
-        ? [
-            { ...project.assignees[0], name: cleanOwner, initials },
-            ...project.assignees.slice(1),
-          ]
-        : [{ name: cleanOwner, initials, color: 'bg-primary' }],
+      assigneeIds: selectedMemberIds,
     })
   }
 
@@ -64,7 +68,8 @@ export default function EditProject({ open, project, onClose, onSave }) {
         type="button"
         className="absolute inset-0 cursor-default bg-slate-950/25"
         aria-label="Close edit project"
-        onClick={onClose}
+        disabled={saving}
+        onClick={saving ? undefined : onClose}
       />
 
       <form
@@ -105,10 +110,21 @@ export default function EditProject({ open, project, onClose, onSave }) {
           </div>
         </label>
 
-        <label className="mt-4 block">
+        <div className="mt-4">
           <span className="mb-2 block text-sm font-medium text-slate-600">Project owner</span>
-          <input value={owner} onChange={(event) => setOwner(event.target.value)} className={fieldClass} />
-        </label>
+          <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-4 text-base text-slate-700">
+            {project.owner || project.assignees?.[0]?.name || 'Workspace owner'}
+          </p>
+        </div>
+
+        <TeamMemberPicker
+          teamMembers={teamMembers}
+          selectedMemberIds={selectedMemberIds}
+          onChange={setSelectedMemberIds}
+          onRetry={onRetryTeamMembers}
+          loading={teamMembersLoading}
+          error={teamMembersError}
+        />
 
         <label className="mt-4 block">
           <span className="mb-2 block text-sm font-medium text-slate-600">Progress</span>
@@ -144,21 +160,26 @@ export default function EditProject({ open, project, onClose, onSave }) {
           </div>
         </fieldset>
 
-        <p className="mt-4 text-sm text-slate-500">Team: Design, Product, Engineering</p>
-
         <div className="mt-5 flex justify-end gap-3">
+          {error && (
+            <p role="alert" className="mr-auto self-center text-sm text-red-600">
+              {error}
+            </p>
+          )}
           <button
             type="button"
             onClick={onClose}
+            disabled={saving}
             className="h-12 min-w-32 rounded-xl border border-slate-200 bg-white text-base font-medium text-slate-700 shadow-[0_4px_10px_rgba(15,23,42,0.10)] hover:bg-slate-50"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="h-12 min-w-40 rounded-xl bg-primary text-base font-medium text-white shadow-[0_6px_14px_rgba(34,114,184,0.18)] hover:opacity-90"
+            disabled={saving}
+            className="h-12 min-w-40 rounded-xl bg-primary text-base font-medium text-white shadow-[0_6px_14px_rgba(34,114,184,0.18)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Edit Project
+            {saving ? 'Saving...' : 'Save Changes'}
           </button>
         </div>
       </form>

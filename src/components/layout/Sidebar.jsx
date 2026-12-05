@@ -15,7 +15,7 @@ import logo from '../../assets/logo.svg'
 import useUnreadCount from '../../hooks/useUnreadCount'
 
 const menuItems = [
-  { to: '/', label: 'Dashboard', icon: LayoutGrid },
+  { to: '/dashboard', label: 'Dashboard', icon: LayoutGrid },
   { to: '/tasks', label: 'Tasks', icon: ClipboardList },
   { to: '/projects', label: 'Projects', icon: Folder },
   { to: '/analytics', label: 'Analytics', icon: BarChart3 },
@@ -75,8 +75,9 @@ export default function Sidebar() {
             </NavLink>
           ))}
           <button
-            onClick={() => navigate('/login')}
-            className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm text-danger transition-colors hover:bg-primary-soft"
+            type="button"
+            onClick={() => navigate('/logout')}
+            className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-sm text-danger transition-colors hover:bg-primary-soft"
           >
             <LogOut size={18} />
             <span>Logout</span>
@@ -89,7 +90,11 @@ export default function Sidebar() {
         <p className="mb-3 mt-1 text-xs text-slate-500">
           Browse guides or contact our support team
         </p>
-        <button className="w-full rounded-lg bg-primary py-2 text-sm font-semibold text-white hover:opacity-90">
+        <button
+          type="button"
+          onClick={() => navigate('/help')}
+          className="w-full cursor-pointer rounded-lg bg-primary py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+        >
           Get Support
         </button>
       </div>

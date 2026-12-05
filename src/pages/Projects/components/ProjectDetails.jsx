@@ -9,7 +9,14 @@ const statusStyles = {
   Completed: 'border-emerald-200 bg-emerald-50 text-emerald-700',
 }
 
-export default function ProjectDetails({ open, project, onClose }) {
+export default function ProjectDetails({
+  open,
+  project,
+  tasks = [],
+  tasksLoading = false,
+  tasksError = '',
+  onClose,
+}) {
   useEffect(() => {
     if (!open) return
 
@@ -147,7 +154,7 @@ export default function ProjectDetails({ open, project, onClose }) {
             <div className="mt-2 flex -space-x-2">
               {(project.assignees || []).map((assignee) => (
                 <span
-                  key={assignee.name}
+                  key={assignee.directoryId || assignee.uid || assignee.name}
                   title={assignee.name}
                   className={`flex h-8 w-8 items-center justify-center rounded-full border-2 border-white text-[10px] font-semibold text-white ${assignee.color || 'bg-primary'}`}
                 >
@@ -160,6 +167,48 @@ export default function ProjectDetails({ open, project, onClose }) {
             </div>
           </div>
         </div>
+
+        <section className="mt-6" aria-labelledby="project-tasks-title">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 id="project-tasks-title" className="text-sm font-semibold text-slate-800">
+              Project tasks
+            </h3>
+            {!tasksLoading && !tasksError && (
+              <span className="text-xs text-slate-500">{tasks.length}</span>
+            )}
+          </div>
+
+          {tasksLoading ? (
+            <p className="rounded-xl border border-slate-200 px-4 py-5 text-sm text-slate-500">
+              Loading project tasks...
+            </p>
+          ) : tasksError ? (
+            <p role="alert" className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">
+              {tasksError}
+            </p>
+          ) : tasks.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-slate-200 px-4 py-5 text-sm text-slate-500">
+              No tasks are associated with this project yet.
+            </p>
+          ) : (
+            <ul className="max-h-56 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
+              {tasks.map((task) => (
+                <li key={task.id} className="flex items-center justify-between gap-4 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-slate-700">{task.title}</p>
+                    <p className="mt-1 truncate text-xs text-slate-500">
+                      {task.assignee || 'Unassigned'}
+                      {task.dueDate ? ` · Due ${task.dueDate}` : ''}
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">
+                    {task.status}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
 
         <div className="mt-6 flex justify-end">
           <button

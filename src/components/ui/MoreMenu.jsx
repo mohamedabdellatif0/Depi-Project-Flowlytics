@@ -18,17 +18,24 @@ export default function MoreMenu({ items, title, width = 'w-52', plain = false, 
       {(close) => (
         <>
           {title && <DropdownTitle>{title}</DropdownTitle>}
-          {items.map((label) => (
-            <DropdownItem
-              key={label}
-              onClick={() => {
-                onSelect?.(label)
-                close()
-              }}
-            >
-              {label}
-            </DropdownItem>
-          ))}
+          {items.map((item) => {
+            const { label, onClick, danger } =
+              typeof item === 'string' ? { label: item } : item
+
+            return (
+              <DropdownItem
+                key={label}
+                danger={danger}
+                onClick={() => {
+                  onClick?.()
+                  onSelect?.(label)
+                  close()
+                }}
+              >
+                {label}
+              </DropdownItem>
+            )
+          })}
         </>
       )}
     </Dropdown>

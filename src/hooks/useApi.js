@@ -13,7 +13,10 @@ export default function useApi(fetcher) {
       })
       .catch((err) => {
         if (!ignore) {
-          setState({ data: null, loading: false, error: err.message || 'Something went wrong' })
+          const errorMessage = err.code
+            ? `${err.message} (${err.code})`
+            : err.message || 'Something went wrong'
+          setState({ data: null, loading: false, error: errorMessage })
         }
       })
 

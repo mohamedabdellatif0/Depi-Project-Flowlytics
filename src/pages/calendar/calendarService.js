@@ -1,152 +1,71 @@
-// Initial mock events for February 2026 matching Image 2
-export const initialEvents = [
-  {
-    id: 1,
-    title: "Sprint Planning",
-    type: "meeting",
-    date: "2026-02-10",
-    startTime: "09:00 AM",
-    endTime: "10:30 AM",
-    attendees: 6,
-    attendeeAvatars: [
-      { initials: "MA", color: "dark" },
-      { initials: "SK", color: "blue" },
-      { initials: "AL", color: "green" },
-    ],
-  },
-  {
-    id: 2,
-    title: "Sprint Planning",
-    type: "meeting",
-    date: "2026-02-10",
-    startTime: "09:00 AM",
-    endTime: "10:30 AM",
-    attendees: 6,
-    attendeeAvatars: [
-      { initials: "MA", color: "dark" },
-      { initials: "ED", color: "purple" },
-      { initials: "JP", color: "amber" },
-    ],
-  },
-  {
-    id: 3,
-    title: "Sprint Planning",
-    type: "meeting",
-    date: "2026-02-10",
-    startTime: "09:00 AM",
-    endTime: "10:30 AM",
-    attendees: 6,
-    attendeeAvatars: [
-      { initials: "MA", color: "dark" },
-      { initials: "SK", color: "blue" },
-      { initials: "RO", color: "rose" },
-    ],
-  },
-  {
-    id: 4,
-    title: "Design Review",
-    type: "review",
-    date: "2026-02-11",
-    startTime: "02:00 PM",
-    endTime: "03:30 PM",
-    attendees: 4,
-    attendeeAvatars: [
-      { initials: "AL", color: "green" },
-      { initials: "SK", color: "blue" },
-    ],
-  },
-  {
-    id: 5,
-    title: "Client Demo",
-    type: "deadline",
-    date: "2026-02-11",
-    startTime: "04:00 PM",
-    endTime: "05:00 PM",
-    attendees: 8,
-    attendeeAvatars: [
-      { initials: "MA", color: "dark" },
-      { initials: "ED", color: "purple" },
-    ],
-  },
-  {
-    id: 6,
-    title: "Code Review",
-    type: "review",
-    date: "2026-02-12",
-    startTime: "11:00 AM",
-    endTime: "12:00 PM",
-    attendees: 3,
-    attendeeAvatars: [
-      { initials: "SK", color: "blue" },
-      { initials: "JP", color: "amber" },
-    ],
-  },
-  {
-    id: 7,
-    title: "Sprint Planning",
-    type: "meeting",
-    date: "2026-02-13",
-    startTime: "10:00 AM",
-    endTime: "11:30 AM",
-    attendees: 6,
-    attendeeAvatars: [
-      { initials: "MA", color: "dark" },
-      { initials: "AL", color: "green" },
-    ],
-  },
-  {
-    id: 8,
-    title: "Release v1.2",
-    type: "demo",
-    date: "2026-02-13",
-    startTime: "03:00 PM",
-    endTime: "04:00 PM",
-    attendees: 5,
-    attendeeAvatars: [
-      { initials: "RO", color: "rose" },
-      { initials: "SK", color: "blue" },
-    ],
-  },
-  {
-    id: 9,
-    title: "UI Review",
-    type: "review",
-    date: "2026-02-14",
-    startTime: "01:00 PM",
-    endTime: "02:00 PM",
-    attendees: 4,
-    attendeeAvatars: [
-      { initials: "ED", color: "purple" },
-      { initials: "MA", color: "dark" },
-    ],
-  },
-  {
-    id: 10,
-    title: "Sprint Planning",
-    type: "meeting",
-    date: "2026-02-15",
-    startTime: "09:30 AM",
-    endTime: "11:00 AM",
-    attendees: 6,
-    attendeeAvatars: [
-      { initials: "MA", color: "dark" },
-      { initials: "SK", color: "blue" },
-    ],
-  },
-  {
-    id: 11,
-    title: "Product Demo",
-    type: "demo",
-    date: "2026-02-15",
-    startTime: "02:30 PM",
-    endTime: "03:30 PM",
-    attendees: 7,
-    attendeeAvatars: [
-      { initials: "AL", color: "green" },
-      { initials: "JP", color: "amber" },
-    ],
-  },
-];
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  onSnapshot,
+  serverTimestamp,
+} from "firebase/firestore";
+import { db } from "../../firebase";
+
+function calendarEventsCollection(workspaceId) {
+  if (!workspaceId) {
+    throw new Error("A workspace is required to access calendar events.");
+  }
+  return collection(db, "workspaces", workspaceId, "calendarEvents");
+}
+
+function timeToMinutes(time) {
+  const match = /^(\d{1,2}):(\d{2})\s(AM|PM)$/i.exec(time);
+  if (!match) return 0;
+
+  const hour = Number(match[1]) % 12;
+  return (hour + (match[3].toUpperCase() === "PM" ? 12 : 0)) * 60
+    + Number(match[2]);
+}
+
+export function subscribeToCalendarEvents(workspaceId, onEvents, onError) {
+  return onSnapshot(
+    calendarEventsCollection(workspaceId),
+    (snapshot) => {
+      const events = snapshot.docs
+        .map((eventDocument) => ({
+          ...eventDocument.data(),
+          id: eventDocument.id,
+        }))
+        .sort((left, right) =>
+          left.date.localeCompare(right.date)
+          || timeToMinutes(left.startTime) - timeToMinutes(right.startTime),
+        );
+      onEvents(events);
+    },
+    onError,
+  );
+}
+
+export function createCalendarEvent(workspaceId, user, event) {
+  if (!user?.uid) throw new Error("Sign in to add a calendar event.");
+
+  return addDoc(calendarEventsCollection(workspaceId), {
+    title: event.title.trim(),
+    type: event.type,
+    date: event.date,
+    startTime: event.startTime,
+    endTime: event.endTime,
+    attendees: event.attendees,
+    attendeeAvatars: event.attendeeAvatars,
+    createdBy: user.uid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export function deleteCalendarEvent(workspaceId, eventId) {
+  if (!workspaceId) {
+    throw new Error("A workspace is required to delete calendar events.");
+  }
+  return deleteDoc(doc(db, "workspaces", workspaceId, "calendarEvents", eventId));
+}
 
 export const eventTypeConfig = {
   meeting: {
@@ -176,5 +95,12 @@ export const eventTypeConfig = {
     dotClass: "bg-rose-600",
     pillClass: "bg-rose-100/80 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border-rose-200 dark:border-rose-900",
     borderClass: "border-rose-600",
+  },
+  project: {
+    label: "Project dates",
+    color: "#7C3AED",
+    dotClass: "bg-violet-600",
+    pillClass: "bg-violet-100/80 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300 border-violet-200 dark:border-violet-900",
+    borderClass: "border-violet-600",
   },
 };

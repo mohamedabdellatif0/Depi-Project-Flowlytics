@@ -1,0 +1,673 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Data model:
+    // users/{uid}: private profile fields displayName, email, workspaceId,
+    // createdAt, updatedAt; optional phone, jobTitle, photoPath, preferences.
+    // userDirectory/{uid}: public display name and email for signed-in users.
+    // conversations/{id}: exactly two participant UIDs and per-user unread counts.
+    // conversations/{id}/messages/{messageId}: participant-only chat messages.
+    // workspaces/{workspaceId}: name, ownerUid, createdAt, updatedAt.
+    // workspaces/{workspaceId}/members/{uid}: uid, role, displayName, email,
+    // createdAt. Membership records grant access and are readable by that UID.
+    // workspaces/{workspaceId}/projects/{id}: project fields used by
+    // services/projects.js. Assignees contain the creator first, followed by
+    // zero to eight directory snapshots with a workspace-scoped directoryId.
+    // workspaces/{workspaceId}/tasks/{id}: task details, creator and timestamps.
+    // workspaces/{workspaceId}/teamDirectory/{id}: shared name, initials,
+    // department, role, creator and timestamps; no email or phone.
+    // workspaces/{workspaceId}/teamDirectoryPrivate/{id}: email, creator and
+    // timestamps; readable only by workspace owners.
+    // workspaces/{workspaceId}/calendarEvents/{id}: event details, attendee
+    // count and avatar initials, creator and timestamps; no attendee emails.
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function signedIn() {
+      return isAuthenticated();
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function uidUnchanged(data, field) {
+      return !(field in data) || data[field] == request.auth.uid;
+    }
+
+    function uidNotModified(newData, oldData, field) {
+      return !(field in newData) || newData[field] == oldData[field];
+    }
+
+    function isMember(workspaceId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid));
+    }
+
+    function isActiveMember(workspaceId) {
+      return isMember(workspaceId)
+        && exists(/databases/$(database)/documents/workspaces/$(workspaceId));
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      return isMember(workspaceId)
+        && get(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)).data.role == 'owner';
+    }
+
+    function validString(value, minLength, maxLength) {
+      return value is string
+        && value.size() >= minLength
+        && value.size() <= maxLength;
+    }
+
+    function validEmail(value) {
+      return value is string
+        && value.size() <= 254
+        && value.matches('^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+[.][A-Za-z]{2,}$');
+    }
+
+    function validEmailOrEmpty(value) {
+      return value is string
+        && value.size() <= 254
+        && (value == '' || validEmail(value));
+    }
+
+    function validPublicUser(data) {
+      return data.keys().hasAll(['displayName', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['displayName', 'email', 'updatedAt'])
+        && validString(data.displayName, 1, 100)
+        && validEmail(data.email)
+        && data.updatedAt is timestamp;
+    }
+
+    function conversationExists(conversationId) {
+      return exists(/databases/$(database)/documents/conversations/$(conversationId));
+    }
+
+    function isConversationParticipant(conversationId) {
+      return signedIn()
+        && conversationExists(conversationId)
+        && request.auth.uid
+          in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
+    }
+
+    function validConversation(data, conversationId) {
+      return data.keys().hasAll([
+          'participants', 'unreadCounts', 'lastMessage', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'participants', 'unreadCounts', 'lastMessage', 'createdAt', 'updatedAt'
+        ])
+        && data.participants is list
+        && data.participants.size() == 2
+        && validString(data.participants[0], 1, 128)
+        && validString(data.participants[1], 1, 128)
+        && data.participants[0] < data.participants[1]
+        && conversationId == data.participants[0] + '_' + data.participants[1]
+        && exists(/databases/$(database)/documents/userDirectory/$(data.participants[0]))
+        && exists(/databases/$(database)/documents/userDirectory/$(data.participants[1]))
+        && data.unreadCounts is map
+        && data.unreadCounts.keys().hasAll(data.participants)
+        && data.unreadCounts.keys().hasOnly(data.participants)
+        && data.unreadCounts[data.participants[0]] is int
+        && data.unreadCounts[data.participants[0]] >= 0
+        && data.unreadCounts[data.participants[1]] is int
+        && data.unreadCounts[data.participants[1]] >= 0
+        && data.lastMessage is map
+        && data.lastMessage.keys().hasAll(['text', 'senderId', 'createdAt', 'messageId'])
+        && data.lastMessage.keys().hasOnly(['text', 'senderId', 'createdAt', 'messageId'])
+        && data.lastMessage.text is string
+        && data.lastMessage.text.size() <= 5000
+        && data.lastMessage.senderId in data.participants
+        && data.lastMessage.createdAt is timestamp
+        && data.lastMessage.messageId is string
+        && data.lastMessage.messageId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function validMessage(data) {
+      return data.keys().hasAll([
+          'senderId', 'text', 'previewText', 'attachments', 'readBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'senderId', 'text', 'previewText', 'attachments', 'readBy', 'createdAt'
+        ])
+        && validString(data.senderId, 1, 128)
+        && data.text is string
+        && data.text.size() <= 5000
+        && data.previewText is string
+        && data.previewText.size() >= 1
+        && data.previewText.size() <= 5000
+        && data.attachments is list
+        && data.attachments.size() == 0
+        && data.text.size() > 0
+        && data.readBy is list
+        && data.readBy.size() == 1
+        && data.readBy[0] == data.senderId
+        && data.createdAt is timestamp;
+    }
+
+    function validUnreadCountUpdate(newData, oldData) {
+      let currentUid = request.auth.uid;
+      let otherUid = oldData.participants[0] == currentUid
+        ? oldData.participants[1]
+        : oldData.participants[0];
+      let changed = newData.diff(oldData).affectedKeys();
+      return (
+          newData.unreadCounts[currentUid] == oldData.unreadCounts[currentUid]
+          || newData.unreadCounts[currentUid] == 0
+        )
+        && (
+          newData.unreadCounts[otherUid] == oldData.unreadCounts[otherUid]
+          || (
+            changed.hasAny(['lastMessage'])
+            && newData.lastMessage.senderId == currentUid
+            && newData.unreadCounts[otherUid] == oldData.unreadCounts[otherUid] + 1
+          )
+        );
+    }
+
+    function validConversationUpdate(conversationId, newData, oldData) {
+      let changed = newData.diff(oldData).affectedKeys();
+      let messagePath = /databases/$(database)/documents/conversations/$(conversationId)/messages/$(newData.lastMessage.messageId);
+      return validUnreadCountUpdate(newData, oldData)
+        && (!changed.hasAny(['updatedAt']) || recentTimestamp(newData.updatedAt))
+        && (
+          !changed.hasAny(['lastMessage'])
+          || (
+            newData.lastMessage.senderId == request.auth.uid
+            && newData.lastMessage.messageId.size() > 0
+            && recentTimestamp(newData.lastMessage.createdAt)
+            && recentTimestamp(newData.updatedAt)
+            && existsAfter(messagePath)
+            && getAfter(messagePath).data.senderId == request.auth.uid
+            && getAfter(messagePath).data.previewText == newData.lastMessage.text
+          )
+        );
+    }
+
+    function validOptionalString(data, field, maxLength) {
+      return !(field in data)
+        || (data[field] is string && data[field].size() <= maxLength);
+    }
+
+    function recentTimestamp(value) {
+      return value is timestamp
+        && value > request.time - duration.value(5, 'm')
+        && value <= request.time;
+    }
+
+    function validDate(value) {
+      return value is string
+        && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function validDateOrEmpty(value) {
+      return value is string && (value == '' || validDate(value));
+    }
+
+    function validCalendarTime(value) {
+      return value is string
+        && value.matches('^(0[1-9]|1[0-2]):[0-5][0-9] (AM|PM)$');
+    }
+
+    function validEventAvatar(avatar) {
+      return avatar is map
+        && avatar.keys().hasAll(['initials', 'color'])
+        && avatar.keys().hasOnly(['initials', 'color'])
+        && validString(avatar.initials, 1, 2)
+        && avatar.color is string
+        && avatar.color in ['dark', 'blue', 'green', 'purple', 'amber', 'rose'];
+    }
+
+    function validCalendarEvent(data) {
+      return data.keys().hasAll([
+          'title', 'type', 'date', 'startTime', 'endTime', 'attendees',
+          'attendeeAvatars', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'type', 'date', 'startTime', 'endTime', 'attendees',
+          'attendeeAvatars', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && validString(data.title, 1, 100)
+        && data.type in ['meeting', 'review', 'demo', 'deadline']
+        && validDate(data.date)
+        && validCalendarTime(data.startTime)
+        && validCalendarTime(data.endTime)
+        && data.attendees is int
+        && data.attendees >= 0
+        && data.attendees <= 1000
+        && data.attendeeAvatars is list
+        && data.attendeeAvatars.size() <= 3
+        && (data.attendeeAvatars.size() < 1
+          || validEventAvatar(data.attendeeAvatars[0]))
+        && (data.attendeeAvatars.size() < 2
+          || validEventAvatar(data.attendeeAvatars[1]))
+        && (data.attendeeAvatars.size() < 3
+          || validEventAvatar(data.attendeeAvatars[2]))
+        && validString(data.createdBy, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function validUserProfile(data) {
+      return data.keys().hasAll([
+          'displayName', 'email', 'workspaceId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'displayName', 'email', 'workspaceId', 'createdAt', 'updatedAt',
+          'phone', 'jobTitle', 'photoPath', 'preferences'
+        ])
+        && validString(data.displayName, 1, 100)
+        && validEmailOrEmpty(data.email)
+        && data.workspaceId is string
+        && data.workspaceId.size() > 0
+        && data.workspaceId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && validOptionalString(data, 'phone', 40)
+        && validOptionalString(data, 'jobTitle', 100)
+        && validOptionalString(data, 'photoPath', 500)
+        && (!('preferences' in data)
+          || (data.preferences is map && data.preferences.keys().size() <= 20));
+    }
+
+    function validWorkspace(data, workspaceId) {
+      return data.keys().hasAll(['name', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'ownerUid', 'createdAt', 'updatedAt'])
+        && validString(data.name, 1, 300)
+        && data.ownerUid is string
+        && data.ownerUid == workspaceId
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function validMember(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'role', 'displayName', 'email', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'role', 'displayName', 'email', 'createdAt'
+        ])
+        && data.uid is string
+        && data.uid == uid
+        && data.role == 'owner'
+        && validString(data.displayName, 1, 100)
+        && validEmailOrEmpty(data.email)
+        && data.createdAt is timestamp;
+    }
+
+    function validOwnerAssignee(assignee, ownerUid) {
+      return assignee is map
+        && assignee.keys().hasAll(['uid', 'name', 'initials', 'color'])
+        && assignee.keys().hasOnly(['uid', 'name', 'initials', 'color'])
+        && assignee.uid == ownerUid
+        && validString(assignee.uid, 1, 128)
+        && validString(assignee.name, 1, 254)
+        && validString(assignee.initials, 1, 2)
+        && validString(assignee.color, 1, 50);
+    }
+
+    function validDirectoryAssignee(assignee, workspaceId, previousAssignees) {
+      return assignee is map
+        && assignee.keys().hasAll(['directoryId', 'name', 'initials', 'color'])
+        && assignee.keys().hasOnly(['directoryId', 'name', 'initials', 'color'])
+        && validString(assignee.directoryId, 1, 128)
+        && validString(assignee.name, 1, 100)
+        && validString(assignee.initials, 1, 2)
+        && validString(assignee.color, 1, 50)
+        && (
+          exists(/databases/$(database)/documents/workspaces/$(workspaceId)/teamDirectory/$(assignee.directoryId))
+          || previousAssignees.hasAny([assignee])
+        );
+    }
+
+    function validAssigneeList(data, workspaceId, previousAssignees) {
+      let assignees = data.assignees;
+      return assignees is list
+        && assignees.size() >= 1
+        && assignees.size() <= 9
+        && validOwnerAssignee(assignees[0], data.ownerUid)
+        && (assignees.size() < 2
+          || validDirectoryAssignee(assignees[1], workspaceId, previousAssignees))
+        && (assignees.size() < 3
+          || validDirectoryAssignee(assignees[2], workspaceId, previousAssignees))
+        && (assignees.size() < 4
+          || validDirectoryAssignee(assignees[3], workspaceId, previousAssignees))
+        && (assignees.size() < 5
+          || validDirectoryAssignee(assignees[4], workspaceId, previousAssignees))
+        && (assignees.size() < 6
+          || validDirectoryAssignee(assignees[5], workspaceId, previousAssignees))
+        && (assignees.size() < 7
+          || validDirectoryAssignee(assignees[6], workspaceId, previousAssignees))
+        && (assignees.size() < 8
+          || validDirectoryAssignee(assignees[7], workspaceId, previousAssignees))
+        && (assignees.size() < 9
+          || validDirectoryAssignee(assignees[8], workspaceId, previousAssignees));
+    }
+
+    function validProject(data, workspaceId, previousAssignees) {
+      return data.keys().hasAll([
+          'name', 'description', 'owner', 'ownerUid', 'assignees', 'status',
+          'priority', 'progress', 'startDate', 'dueDate', 'archived',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'description', 'owner', 'ownerUid', 'assignees', 'status',
+          'priority', 'progress', 'startDate', 'dueDate', 'archived',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && validString(data.name, 1, 100)
+        && validString(data.description, 0, 5000)
+        && validString(data.owner, 1, 254)
+        && validString(data.ownerUid, 1, 128)
+        && validAssigneeList(data, workspaceId, previousAssignees)
+        && data.status in ['On Track', 'In Progress', 'On Hold', 'In Review', 'Completed']
+        && data.priority in ['High', 'Medium', 'Low']
+        && data.progress is number
+        && data.progress >= 0
+        && data.progress <= 100
+        && validDate(data.startDate)
+        && validDate(data.dueDate)
+        && data.archived is bool
+        && validString(data.createdBy, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function validTask(data, workspaceId) {
+      return data.keys().hasAll([
+          'title', 'description', 'assignee', 'projectId', 'priority', 'status', 'dueDate',
+          'progress', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'description', 'assignee', 'projectId', 'priority', 'status', 'dueDate',
+          'progress', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && validString(data.title, 1, 150)
+        && data.description is string
+        && data.description.size() <= 2000
+        && validString(data.assignee, 1, 100)
+        && validString(data.projectId, 1, 128)
+        && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/projects/$(data.projectId))
+        && data.priority in ['High', 'Medium', 'Low']
+        && data.status in ['To Do', 'In Progress', 'Completed']
+        && validDateOrEmpty(data.dueDate)
+        && data.progress is number
+        && data.progress >= 0
+        && data.progress <= 100
+        && (data.status != 'Completed' || data.progress == 100)
+        && validString(data.createdBy, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function activeProjectExists(workspaceId, projectId) {
+      return exists(/databases/$(database)/documents/workspaces/$(workspaceId)/projects/$(projectId))
+        && get(/databases/$(database)/documents/workspaces/$(workspaceId)/projects/$(projectId)).data.archived == false
+        && get(/databases/$(database)/documents/workspaces/$(workspaceId)/projects/$(projectId)).data.status != 'Completed';
+    }
+
+    function validTeamDirectory(data, creatorUid) {
+      return data.keys().hasAll([
+          'name', 'initials', 'department', 'role', 'createdBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'initials', 'department', 'role', 'createdBy',
+          'createdAt', 'updatedAt'
+        ])
+        && validString(data.name, 1, 100)
+        && validString(data.initials, 1, 2)
+        && data.department in ['Design', 'Product', 'Engineering']
+        && validString(data.role, 1, 80)
+        && data.createdBy == creatorUid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function validPrivateDirectory(data, creatorUid) {
+      return data.keys().hasAll(['email', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'createdBy', 'createdAt', 'updatedAt'])
+        && validEmail(data.email)
+        && data.createdBy == creatorUid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /userDirectory/{uid} {
+      allow read: if signedIn();
+      allow create: if isOwner(uid)
+        && validPublicUser(request.resource.data)
+        && request.resource.data.email == request.auth.token.email
+        && recentTimestamp(request.resource.data.updatedAt);
+      allow update: if isOwner(uid)
+        && validPublicUser(request.resource.data)
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['displayName', 'email', 'updatedAt'])
+        && recentTimestamp(request.resource.data.updatedAt);
+      allow delete: if false;
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && validUserProfile(request.resource.data)
+        && recentTimestamp(request.resource.data.createdAt)
+        && recentTimestamp(request.resource.data.updatedAt)
+        && getAfter(/databases/$(database)/documents/workspaces/$(request.resource.data.workspaceId)).data.ownerUid == uid;
+      allow update: if signedIn()
+        && isOwner(uid)
+        && validUserProfile(request.resource.data)
+        && request.resource.data.workspaceId == resource.data.workspaceId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['displayName', 'email', 'phone', 'jobTitle', 'photoPath', 'preferences', 'updatedAt'])
+        && recentTimestamp(request.resource.data.updatedAt);
+      allow delete: if false;
+
+      match /supportTickets/{ticketId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && request.resource.data.keys().hasAll([
+            'userId', 'userName', 'userEmail', 'subject', 'message', 'status', 'createdAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'userId', 'userName', 'userEmail', 'subject', 'message', 'status', 'createdAt'
+          ])
+          && request.resource.data.userId == uid
+          && request.resource.data.userName is string
+          && request.resource.data.userName.size() <= 100
+          && validEmailOrEmpty(request.resource.data.userEmail)
+          && validString(request.resource.data.subject, 1, 100)
+          && validString(request.resource.data.message, 10, 2000)
+          && request.resource.data.status == 'Open'
+          && recentTimestamp(request.resource.data.createdAt);
+        allow update, delete: if false;
+      }
+    }
+
+    match /conversations/{conversationId} {
+      // TEMP demo workaround: any signed-in user can read every conversation.
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && validConversation(request.resource.data, conversationId)
+        && request.resource.data.participants.hasAny([request.auth.uid])
+        && request.resource.data.lastMessage.senderId == request.auth.uid
+        && request.resource.data.lastMessage.text == ''
+        && request.resource.data.lastMessage.messageId == ''
+        && request.resource.data.unreadCounts[request.resource.data.participants[0]] == 0
+        && request.resource.data.unreadCounts[request.resource.data.participants[1]] == 0
+        && recentTimestamp(request.resource.data.createdAt)
+        && recentTimestamp(request.resource.data.updatedAt)
+        && recentTimestamp(request.resource.data.lastMessage.createdAt);
+      allow update: if isConversationParticipant(conversationId)
+        && validConversation(request.resource.data, conversationId)
+        && request.resource.data.participants == resource.data.participants
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['lastMessage', 'updatedAt', 'unreadCounts'])
+        && validConversationUpdate(
+          conversationId,
+          request.resource.data,
+          resource.data
+        );
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if isConversationParticipant(conversationId);
+        allow create: if isConversationParticipant(conversationId)
+          && validMessage(request.resource.data)
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.previewText == request.resource.data.text
+          && recentTimestamp(request.resource.data.createdAt);
+        allow update, delete: if false;
+      }
+    }
+
+    match /workspaces/{workspaceId} {
+      allow create: if signedIn()
+        && request.auth.uid == workspaceId
+        && validWorkspace(request.resource.data, workspaceId)
+        && recentTimestamp(request.resource.data.createdAt)
+        && recentTimestamp(request.resource.data.updatedAt);
+      allow read: if isWorkspaceOwner(workspaceId);
+      allow update: if isWorkspaceOwner(workspaceId)
+        && validWorkspace(request.resource.data, workspaceId)
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'updatedAt'])
+        && recentTimestamp(request.resource.data.updatedAt);
+      allow delete: if isWorkspaceOwner(workspaceId);
+
+      match /members/{memberUid} {
+        allow read: if signedIn() && request.auth.uid == memberUid;
+        allow create: if signedIn()
+          && memberUid == request.auth.uid
+          && validMember(request.resource.data, memberUid)
+          && recentTimestamp(request.resource.data.createdAt)
+          && getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerUid == request.auth.uid;
+        allow update: if isWorkspaceOwner(workspaceId)
+          && validMember(request.resource.data, memberUid)
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'email']);
+        allow delete: if isWorkspaceOwner(workspaceId) && resource.data.role != 'owner';
+      }
+
+      match /projects/{projectId} {
+        allow read: if isMember(workspaceId);
+        allow create: if isMember(workspaceId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.ownerUid == request.auth.uid
+          && uidUnchanged(request.resource.data, 'createdBy')
+          && uidUnchanged(request.resource.data, 'ownerUid')
+          && validProject(request.resource.data, workspaceId, [])
+          && recentTimestamp(request.resource.data.createdAt)
+          && recentTimestamp(request.resource.data.updatedAt);
+        allow update: if isMember(workspaceId)
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.ownerUid == resource.data.ownerUid
+          && uidNotModified(request.resource.data, resource.data, 'createdBy')
+          && uidNotModified(request.resource.data, resource.data, 'ownerUid')
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['description', 'status', 'progress', 'startDate', 'dueDate', 'assignees', 'updatedAt'])
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['assignees'])
+            || isWorkspaceOwner(workspaceId))
+          && validProject(request.resource.data, workspaceId, resource.data.assignees)
+          && recentTimestamp(request.resource.data.updatedAt);
+        allow delete: if isWorkspaceOwner(workspaceId);
+      }
+
+      match /tasks/{taskId} {
+        allow read: if isMember(workspaceId);
+        allow create: if isMember(workspaceId)
+          && request.resource.data.createdBy == request.auth.uid
+          && validTask(request.resource.data, workspaceId)
+          && activeProjectExists(workspaceId, request.resource.data.projectId)
+          && recentTimestamp(request.resource.data.createdAt)
+          && recentTimestamp(request.resource.data.updatedAt);
+        allow update: if isMember(workspaceId)
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly([
+              'title', 'description', 'assignee', 'priority', 'status',
+              'projectId', 'dueDate', 'progress', 'updatedAt'
+            ])
+          && validTask(request.resource.data, workspaceId)
+          && (
+            request.resource.data.projectId == resource.data.get('projectId', '')
+            || activeProjectExists(workspaceId, request.resource.data.projectId)
+          )
+          && recentTimestamp(request.resource.data.updatedAt);
+        allow delete: if isMember(workspaceId)
+          && (
+            isWorkspaceOwner(workspaceId)
+            || resource.data.createdBy == request.auth.uid
+          );
+      }
+
+      match /calendarEvents/{eventId} {
+        allow read: if isActiveMember(workspaceId);
+        allow create: if isActiveMember(workspaceId)
+          && request.resource.data.createdBy == request.auth.uid
+          && validCalendarEvent(request.resource.data)
+          && recentTimestamp(request.resource.data.createdAt)
+          && recentTimestamp(request.resource.data.updatedAt);
+        allow update: if false;
+        allow delete: if isActiveMember(workspaceId)
+          && (
+            isWorkspaceOwner(workspaceId)
+            || resource.data.createdBy == request.auth.uid
+          );
+      }
+
+      match /teamDirectory/{memberId} {
+        allow read: if isMember(workspaceId);
+        allow create: if isWorkspaceOwner(workspaceId)
+          && validTeamDirectory(request.resource.data, request.auth.uid)
+          && recentTimestamp(request.resource.data.createdAt)
+          && recentTimestamp(request.resource.data.updatedAt)
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/teamDirectoryPrivate/$(memberId))
+          && validPrivateDirectory(
+            getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/teamDirectoryPrivate/$(memberId)).data,
+            request.auth.uid
+          );
+        allow update: if isWorkspaceOwner(workspaceId)
+          && validTeamDirectory(request.resource.data, resource.data.createdBy)
+          && request.resource.data.createdAt == resource.data.createdAt
+          && recentTimestamp(request.resource.data.updatedAt)
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/teamDirectoryPrivate/$(memberId));
+        allow delete: if isWorkspaceOwner(workspaceId)
+          && !existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/teamDirectoryPrivate/$(memberId));
+      }
+
+      match /teamDirectoryPrivate/{memberId} {
+        allow read: if isWorkspaceOwner(workspaceId);
+        allow create: if isWorkspaceOwner(workspaceId)
+          && validPrivateDirectory(request.resource.data, request.auth.uid)
+          && recentTimestamp(request.resource.data.createdAt)
+          && recentTimestamp(request.resource.data.updatedAt)
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/teamDirectory/$(memberId))
+          && validTeamDirectory(
+            getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/teamDirectory/$(memberId)).data,
+            request.auth.uid
+          );
+        allow update: if isWorkspaceOwner(workspaceId)
+          && validPrivateDirectory(request.resource.data, resource.data.createdBy)
+          && request.resource.data.createdAt == resource.data.createdAt
+          && recentTimestamp(request.resource.data.updatedAt)
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/teamDirectory/$(memberId));
+        allow delete: if isWorkspaceOwner(workspaceId)
+          && !existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/teamDirectory/$(memberId));
+      }
+    }
+  }
+}

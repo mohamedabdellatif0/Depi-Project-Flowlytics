@@ -1,7 +1,8 @@
 
 import { useState } from 'react'
 import Header from '../../components/layout/Header'
-import { ChevronDown, ChevronUp, Mail } from 'lucide-react'
+import { ChevronDown, ChevronUp, Mail, MessageSquare, Send } from 'lucide-react'
+import { createSupportRequest } from '../../services/support'
 
 // ==================================================
 // 1. FAQ DATA
@@ -45,6 +46,11 @@ export default function HelpSupport() {
 
   // The first question is open by default.
   const [openFAQ, setOpenFAQ] = useState(0)
+  const [subject, setSubject] = useState('')
+  const [message, setMessage] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [feedback, setFeedback] = useState('')
+  const [feedbackType, setFeedbackType] = useState('success')
 
   // ------------------------------------------------
   // 2.2 FAQ HANDLER
@@ -64,6 +70,33 @@ export default function HelpSupport() {
     window.location.href = 'mailto:helloconfidence@gmail.com'
   }
 
+  const handleSubmit = async (event) => {
+    event.preventDefault()
+
+    if (!subject.trim() || message.trim().length < 10) {
+      setFeedback('Enter a subject and a message of at least 10 characters.')
+      setFeedbackType('error')
+      return
+    }
+
+    setSubmitting(true)
+    setFeedback('')
+
+    try {
+      await createSupportRequest(subject, message)
+      setSubject('')
+      setMessage('')
+      setFeedback('Your support request was sent successfully!')
+      setFeedbackType('success')
+    } catch (error) {
+      console.error('Support request error:', error)
+      setFeedback(error.message || 'Could not send your request. Please try again.')
+      setFeedbackType('error')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   // ==================================================
   // 3. PAGE UI (JSX)
   // ==================================================
@@ -76,7 +109,7 @@ export default function HelpSupport() {
 
       <Header
         title="Help & Support"
-        subtitle="Get help and find answers to your questions"
+        subtitle="Find answers or send us a support request"
       />
 
       {/* ==========================================
@@ -90,7 +123,7 @@ export default function HelpSupport() {
         </h1>
 
         <p className="mt-1 text-sm text-slate-500">
-          Manage your account and application preferences
+          Find answers or send us a support request
         </p>
 
       </div>
@@ -220,6 +253,76 @@ export default function HelpSupport() {
         </section>
 
       </div>
+
+      <section className="mt-6 rounded-2xl border border-line bg-white p-4 shadow-sm sm:p-6">
+        <div className="mb-5 flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-50 text-primary">
+            <MessageSquare size={19} />
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900">
+              Send a Support Request
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Describe the problem and our team can review your request.
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label htmlFor="support-subject" className="mb-2 block text-sm font-medium text-slate-700">
+              Subject
+            </label>
+            <input
+              id="support-subject"
+              type="text"
+              value={subject}
+              onChange={(event) => setSubject(event.target.value)}
+              placeholder="What do you need help with?"
+              maxLength={100}
+              className="h-11 w-full rounded-xl border border-line bg-white px-3 text-sm text-slate-700 outline-none focus:border-primary"
+              required
+            />
+          </div>
+
+          <div>
+            <label htmlFor="support-message" className="mb-2 block text-sm font-medium text-slate-700">
+              Message
+            </label>
+            <textarea
+              id="support-message"
+              value={message}
+              onChange={(event) => setMessage(event.target.value)}
+              placeholder="Describe your issue..."
+              rows={5}
+              maxLength={2000}
+              className="w-full resize-y rounded-xl border border-line bg-white p-3 text-sm text-slate-700 outline-none focus:border-primary"
+              required
+            />
+            <p className="mt-1 text-right text-xs text-slate-400">
+              {message.length}/2000
+            </p>
+          </div>
+
+          {feedback && (
+            <p className={`text-sm ${feedbackType === 'success' ? 'text-green-600' : 'text-red-500'}`}>
+              {feedback}
+            </p>
+          )}
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={submitting}
+              className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-medium text-white shadow-sm transition-all hover:brightness-110 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 sm:w-[190px]"
+            >
+              <Send size={16} />
+              {submitting ? 'Sending...' : 'Submit Request'}
+            </button>
+          </div>
+        </form>
+      </section>
     </>
   )
 }

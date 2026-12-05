@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { eventTypeConfig } from "../calendarService";
 
@@ -13,6 +13,7 @@ const formatDate = (date) => {
 
 export default function CalendarGrid({
   events = [],
+  projectMilestones = [],
   selectedDate = "",
   onSelectDate = () => {},
   onOpenAddModal = () => {},
@@ -269,6 +270,13 @@ export default function CalendarGrid({
           const dayEvents = filteredEvents.filter(
             (event) => event.date === item.dateStr
           );
+          const dayMilestones = (!activeFilter || activeFilter === "project")
+            ? projectMilestones.filter((milestone) => milestone.date === item.dateStr)
+            : [];
+          const dayItems = [
+            ...dayMilestones.map((milestone) => ({ ...milestone, source: "project" })),
+            ...dayEvents.map((event) => ({ ...event, source: "event" })),
+          ];
 
           return (
             <div
@@ -294,26 +302,37 @@ export default function CalendarGrid({
                   {item.dayNumber}
                 </span>
 
-                {dayEvents.length > 2 && (
+                {dayItems.length > 2 && (
                   <span className="text-[10px] font-semibold text-slate-400">
-                    +{dayEvents.length - 2}
+                    +{dayItems.length - 2}
                   </span>
                 )}
               </div>
 
               {/* Event Pills */}
               <div className="space-y-1 overflow-hidden">
-                {dayEvents.slice(0, 2).map((event) => {
-                  const cfg =
-                    eventTypeConfig[event.type] || eventTypeConfig.meeting;
+                {dayItems.slice(0, 2).map((calendarItem) => {
+                  if (calendarItem.source === "project") {
+                    return (
+                      <div
+                        key={calendarItem.id}
+                        className={`truncate rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${eventTypeConfig.project.pillClass}`}
+                        title={`${calendarItem.kind === "start" ? "Project start" : "Project due"}: ${calendarItem.projectName}`}
+                      >
+                        {calendarItem.kind === "start" ? "Start" : "Due"}: {calendarItem.projectName}
+                      </div>
+                    );
+                  }
+
+                  const cfg = eventTypeConfig[calendarItem.type] || eventTypeConfig.meeting;
 
                   return (
                     <div
-                      key={event.id}
+                      key={calendarItem.id}
                       className={`truncate rounded-md px-1.5 py-0.5 text-[10px] font-semibold border ${cfg.pillClass} transition hover:opacity-90`}
-                      title={`${event.title} (${event.startTime})`}
+                      title={`${calendarItem.title} (${calendarItem.startTime})`}
                     >
-                      {event.title}
+                      {calendarItem.title}
                     </div>
                   );
                 })}

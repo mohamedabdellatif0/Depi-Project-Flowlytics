@@ -1,4 +1,3 @@
-import React, { useEffect, useState } from "react";
 import {
   ResponsiveContainer,
   BarChart,
@@ -9,7 +8,6 @@ import {
   Cell,
 } from "recharts";
 import ChartCard from "./ChartCard";
-import { getTasksByCategory } from "../analyticsService";
 
 
 function CategoryTooltip({ active, payload }) {
@@ -33,14 +31,9 @@ function CategoryTooltip({ active, payload }) {
   return null;
 }
 
-export default function TasksByCategory() {
-  const [data, setData] = useState([]);
-
-  useEffect(() => {
-    getTasksByCategory().then((res) => setData(res));
-  }, []);
-
-  const maxValue = Math.max(...data.map((entry) => entry.count))
+export default function TasksByCategory({ data, loading, error }) {
+  const maxValue = Math.max(0, ...data.map((entry) => entry.count))
+  const axisMax = Math.max(5, Math.ceil(maxValue / 5) * 5)
 
   return (
     <ChartCard
@@ -49,6 +42,13 @@ export default function TasksByCategory() {
       data={data}
     >
       <div className="h-65 w-full">
+        {loading ? (
+          <p className="flex h-full items-center justify-center text-sm text-slate-500">Loading categories...</p>
+        ) : error ? (
+          <p className="flex h-full items-center justify-center text-sm text-red-500">{error}</p>
+        ) : data.length === 0 ? (
+          <p className="flex h-full items-center justify-center text-sm text-slate-500">No category data available yet.</p>
+        ) : (
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
             data={data}
@@ -57,8 +57,7 @@ export default function TasksByCategory() {
           >
             <XAxis
               type="number"
-              domain={[0, 60]}
-              ticks={[0, 15, 30, 45, 60]}
+              domain={[0, axisMax]}
               axisLine={false}
               tickLine={false}
               tick={{ fill: "#94A3B8", fontSize: 11 }}
@@ -83,6 +82,7 @@ export default function TasksByCategory() {
             </Bar>
           </BarChart>
         </ResponsiveContainer>
+        )}
       </div>
     </ChartCard>
   );

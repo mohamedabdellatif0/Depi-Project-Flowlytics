@@ -30,6 +30,7 @@ function TaskTable({ tasks, onEdit, onDelete }) {
         <thead className="border-b border-slate-100 bg-slate-50">
           <tr className="text-xs font-semibold uppercase tracking-wider text-slate-400">
             <th className="px-6 py-4">Task</th>
+            <th className="px-4 py-4">Project</th>
             <th className="px-4 py-4">Assignee</th>
             <th className="px-4 py-4">Priority</th>
             <th className="px-4 py-4">Status</th>
@@ -49,6 +50,10 @@ function TaskTable({ tasks, onEdit, onDelete }) {
                 <p className="mt-1 max-w-xs truncate text-xs text-slate-400">
                   {task.description || 'No description'}
                 </p>
+              </td>
+
+              <td className="px-4 py-5 text-sm text-slate-600">
+                {task.projectName || task.projectId || 'No project'}
               </td>
 
               <td className="px-4 py-5 text-sm text-slate-600">

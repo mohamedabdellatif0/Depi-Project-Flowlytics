@@ -1,7 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Search, SlidersHorizontal } from 'lucide-react'
 import Header from '../../components/layout/Header'
-import { addProject, getProjects, removeProject, updateProject } from '../../data/mockDb'
 import ProjectCard from './components/ProjectCard'
 import Filter from './components/Filter'
 import CreateProject from './components/CreateProject'
@@ -9,61 +8,175 @@ import DeleteProject from './components/DeleteProject'
 import EditProject from './components/EditProject'
 import Pagination from '../../components/ui/Pagination'
 import ProjectDetails from './components/ProjectDetails'
+import QueryState from '../../components/ui/QueryState'
+import useAuth from '../../contexts/useAuth'
+import { subscribeToTeamMembers } from '../../services/teamMembers'
+import { subscribeToTasks } from '../../services/tasks'
+import {
+  createProject as createFirestoreProject,
+  deleteProject as deleteFirestoreProject,
+  subscribeToProjects,
+  updateProject as updateFirestoreProject,
+} from '../../services/projects'
 
 export default function Projects() {
   const PROJECTS_PER_PAGE = 6
   const [searchQuery, setSearchQuery] = useState('')
   const [filterOpen, setFilterOpen] = useState(false)
-  const [createOpen, setCreateOpen] = useState(false)
-  const [projectToDelete, setProjectToDelete] = useState(null)
-  const [projectToEdit, setProjectToEdit] = useState(null)
-  const [projectToView, setProjectToView] = useState(null)
+  const [dialog, setDialog] = useState(null)
   const [currentPage, setCurrentPage] = useState(1)
   const [activeFilters, setActiveFilters] = useState({
     status: 'All',
     priority: 'All Priorities',
     project: 'All',
   })
-  const [projects, setProjects] = useState(() => getProjects())
-  const handleCreate = (project) => {
-    const newProject = addProject(project)
-    setProjects((currentProjects) => [
-      newProject,
-      ...currentProjects.filter((item) => item.id !== newProject.id),
-    ])
-    setSearchQuery('')
-    setActiveFilters({
-      status: 'All',
-      priority: 'All Priorities',
-      project: 'All',
-    })
-    setCurrentPage(1)
+  const [projects, setProjects] = useState([])
+  const [projectsLoading, setProjectsLoading] = useState(true)
+  const [projectsError, setProjectsError] = useState('')
+  const [tasks, setTasks] = useState([])
+  const [tasksLoading, setTasksLoading] = useState(true)
+  const [tasksError, setTasksError] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [subscriptionAttempt, setSubscriptionAttempt] = useState(0)
+  const [teamMembers, setTeamMembers] = useState([])
+  const [teamMembersLoading, setTeamMembersLoading] = useState(true)
+  const [teamMembersError, setTeamMembersError] = useState('')
+  const [teamMembersSubscriptionAttempt, setTeamMembersSubscriptionAttempt] = useState(0)
+  const { user } = useAuth()
+
+  const displayedProjects = useMemo(() => {
+    const teamMembersById = new Map(teamMembers.map((member) => [member.id, member]))
+    return projects.map((project) => ({
+      ...project,
+      assignees: (project.assignees ?? []).map((assignee) => {
+        const member = assignee.directoryId
+          ? teamMembersById.get(assignee.directoryId)
+          : null
+        return member
+          ? { ...assignee, name: member.name, initials: member.initials }
+          : assignee
+      }),
+    }))
+  }, [projects, teamMembers])
+
+  const dialogProject =
+    dialog?.projectId == null
+      ? null
+      : displayedProjects.find((project) => project.id === dialog.projectId) ?? null
+
+  useEffect(() => {
+    return subscribeToProjects(
+      user.workspaceId,
+      (nextProjects) => {
+        setProjects(nextProjects)
+        setProjectsLoading(false)
+      },
+      (error) => {
+        setProjectsError(error.message || 'Unable to load projects.')
+        setProjectsLoading(false)
+      },
+    )
+  }, [user?.workspaceId, subscriptionAttempt])
+
+  useEffect(() => {
+    return subscribeToTeamMembers(
+      user.workspaceId,
+      (nextMembers) => {
+        setTeamMembers(nextMembers)
+        setTeamMembersLoading(false)
+        setTeamMembersError('')
+      },
+      (error) => {
+        setTeamMembersError(error.message || 'Unable to load team directory.')
+        setTeamMembersLoading(false)
+      },
+    )
+  }, [user?.workspaceId, teamMembersSubscriptionAttempt])
+
+  useEffect(() => {
+    if (!user?.workspaceId) return undefined
+
+    return subscribeToTasks(
+      user.workspaceId,
+      (nextTasks) => {
+        setTasks(nextTasks)
+        setTasksLoading(false)
+        setTasksError('')
+      },
+      (error) => {
+        console.error('Error loading project tasks:', error)
+        setTasksError(error.message || 'Unable to load project tasks.')
+        setTasksLoading(false)
+      },
+    )
+  }, [user?.workspaceId])
+
+  const handleCreate = async (project) => {
+    setSaving(true)
+    setActionError('')
+    try {
+      await createFirestoreProject(user.workspaceId, user, project, teamMembers)
+      setSearchQuery('')
+      setActiveFilters({
+        status: 'All',
+        priority: 'All Priorities',
+        project: 'All',
+      })
+      setCurrentPage(1)
+      setDialog(null)
+    } catch (error) {
+      setActionError(error.message || 'Unable to create the project.')
+    } finally {
+      setSaving(false)
+    }
+
   }
 
-  const handleDelete = (project) => {
-    removeProject(project.id)
-    setProjects((currentProjects) =>
-      currentProjects.filter((item) => item.id !== project.id),
-    )
-    setProjectToDelete(null)
-    setCurrentPage((page) =>
-      Math.min(page, Math.max(1, Math.ceil((projects.length - 1) / PROJECTS_PER_PAGE))),
-    )
+  const retryProjects = () => {
+    setProjectsLoading(true)
+    setProjectsError('')
+    setSubscriptionAttempt((attempt) => attempt + 1)
   }
 
-  const handleEdit = (updatedProject) => {
-    updateProject(updatedProject.id, updatedProject)
-    setProjects((currentProjects) =>
-      currentProjects.map((project) =>
-        project.id === updatedProject.id ? updatedProject : project,
-      ),
-    )
-    setProjectToEdit(null)
+  const retryTeamMembers = () => {
+    setTeamMembersLoading(true)
+    setTeamMembersError('')
+    setTeamMembersSubscriptionAttempt((attempt) => attempt + 1)
+  }
+
+  const handleDelete = async (project) => {
+    setSaving(true)
+    setActionError('')
+    try {
+      await deleteFirestoreProject(user.workspaceId, project.id)
+      setDialog(null)
+      setCurrentPage((page) =>
+        Math.min(page, Math.max(1, Math.ceil((projects.length - 1) / PROJECTS_PER_PAGE))),
+      )
+    } catch (error) {
+      setActionError(error.message || 'Unable to delete the project.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleEdit = async (updatedProject) => {
+    setSaving(true)
+    setActionError('')
+    try {
+      await updateFirestoreProject(user.workspaceId, updatedProject, teamMembers)
+      setDialog(null)
+    } catch (error) {
+      setActionError(error.message || 'Unable to save the project.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const filteredProjects = useMemo(() => {
     const query = searchQuery.trim().toLowerCase()
-    return projects.filter((project) => {
+    return displayedProjects.filter((project) => {
       const matchesSearch = !query || project.name.toLowerCase().includes(query)
       const matchesStatus =
         activeFilters.status === 'All' || project.status === activeFilters.status
@@ -75,7 +188,7 @@ export default function Projects() {
 
       return matchesSearch && matchesStatus && matchesPriority && matchesProject
     })
-  }, [projects, searchQuery, activeFilters])
+  }, [displayedProjects, searchQuery, activeFilters])
 
   const totalPages = Math.ceil(filteredProjects.length / PROJECTS_PER_PAGE)
   const safeCurrentPage = Math.min(currentPage, Math.max(1, totalPages))
@@ -132,6 +245,12 @@ export default function Projects() {
   return (
     <>
       <Header title="Projects" subtitle="Manage and monitor all active projects" />
+
+      {actionError && (
+        <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+          {actionError}
+        </p>
+      )}
 
       <div>
         <section className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Project metrics">
@@ -203,7 +322,7 @@ export default function Projects() {
           </button>
           <button
             type="button"
-            onClick={() => setCreateOpen(true)}
+            onClick={() => setDialog({ type: 'create' })}
             className="flex h-12 items-center justify-center rounded-xl bg-primary px-5 text-sm font-medium text-white transition-opacity hover:opacity-90"
           >
             <span className="mr-2 text-lg leading-none">+</span>
@@ -212,28 +331,41 @@ export default function Projects() {
         </div>
       </div>
 
-      {filteredProjects.length > 0 ? (
-        <section
-          className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3"
-          aria-label="Projects"
-        >
-          {paginatedProjects.map((project) => (
-            <ProjectCard
-              key={project.id}
-              project={project}
-              onEdit={setProjectToEdit}
-              onDelete={setProjectToDelete}
-              onView={setProjectToView}
-              onDuplicate={(selectedProject) => console.info('Duplicate project:', selectedProject)}
-              onArchive={(selectedProject) => console.info('Archive project:', selectedProject)}
-            />
-          ))}
-        </section>
-      ) : (
-        <div className="rounded-2xl border border-dashed border-line py-16 text-center text-sm text-slate-500">
-          No projects match "{searchQuery}"
-        </div>
-      )}
+      <QueryState
+        loading={projectsLoading}
+        error={projectsError}
+        onRetry={retryProjects}
+        className="min-h-48"
+      >
+        {filteredProjects.length > 0 ? (
+          <section
+            className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3"
+            aria-label="Projects"
+          >
+            {paginatedProjects.map((project) => (
+              <ProjectCard
+                key={project.id}
+                project={project}
+                onEdit={(selectedProject) =>
+                  setDialog({ type: 'edit', projectId: selectedProject.id })
+                }
+                onDelete={(selectedProject) =>
+                  setDialog({ type: 'delete', projectId: selectedProject.id })
+                }
+                onView={(selectedProject) =>
+                  setDialog({ type: 'details', projectId: selectedProject.id })
+                }
+              />
+            ))}
+          </section>
+        ) : (
+          <div className="rounded-2xl border border-dashed border-line py-16 text-center text-sm text-slate-500">
+            {projects.length === 0
+              ? 'No projects yet. Create a project to get started.'
+              : `No projects match "${searchQuery}"`}
+          </div>
+        )}
+      </QueryState>
 
       {filteredProjects.length > 0 && (
         <Pagination
@@ -259,37 +391,53 @@ export default function Projects() {
         />
       )}
 
-      {createOpen && (
+      {dialog?.type === 'create' && (
         <CreateProject
           open
-          onClose={() => setCreateOpen(false)}
-          onCreate={(project) => {
-            handleCreate(project)
-            setCreateOpen(false)
-          }}
+          onClose={() => setDialog(null)}
+          ownerName={user.displayName}
+          teamMembers={teamMembers}
+          teamMembersLoading={teamMembersLoading}
+          teamMembersError={teamMembersError}
+          onRetryTeamMembers={retryTeamMembers}
+          saving={saving}
+          error={actionError}
+          onCreate={handleCreate}
         />
       )}
 
       <DeleteProject
-        open={Boolean(projectToDelete)}
-        project={projectToDelete}
-        onClose={() => setProjectToDelete(null)}
+        open={dialog?.type === 'delete'}
+        project={dialogProject}
+        onClose={() => setDialog(null)}
         onConfirm={handleDelete}
+        saving={saving}
+        error={actionError}
       />
 
-      {projectToEdit && (
+      {dialog?.type === 'edit' && dialogProject && (
         <EditProject
+          key={dialogProject.id}
           open
-          project={projectToEdit}
-          onClose={() => setProjectToEdit(null)}
+          project={dialogProject}
+          teamMembers={teamMembers}
+          teamMembersLoading={teamMembersLoading}
+          teamMembersError={teamMembersError}
+          onRetryTeamMembers={retryTeamMembers}
+          onClose={() => setDialog(null)}
           onSave={handleEdit}
+          saving={saving}
+          error={actionError}
         />
       )}
 
       <ProjectDetails
-        open={Boolean(projectToView)}
-        project={projectToView}
-        onClose={() => setProjectToView(null)}
+        open={dialog?.type === 'details'}
+        project={dialogProject}
+        tasks={tasks.filter((task) => task.projectId === dialogProject?.id)}
+        tasksLoading={tasksLoading}
+        tasksError={tasksError}
+        onClose={() => setDialog(null)}
       />
     </>
   )

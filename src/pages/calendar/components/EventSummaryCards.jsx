@@ -1,4 +1,3 @@
-import React from "react";
 import { eventTypeConfig } from "../calendarService";
 
 export default function EventSummaryCards({
@@ -27,10 +26,15 @@ export default function EventSummaryCards({
     ...eventTypeConfig.deadline,
     count: counts.deadline ?? 0,
   },
+  {
+    key: "project",
+    ...eventTypeConfig.project,
+    count: counts.project ?? 0,
+  },
 ];
 
   return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5">
       {cards.map((card) => {
         const isSelected = activeFilter === card.key;
         return (

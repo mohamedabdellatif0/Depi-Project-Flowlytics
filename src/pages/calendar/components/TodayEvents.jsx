@@ -1,13 +1,13 @@
 
-import React from "react";
 import { Trash2 } from "lucide-react";
 import Avatar from "../../../components/ui/Avatar";
 import { eventTypeConfig } from "../calendarService";
 
 export default function TodayEvents({
   events = [],
-  selectedDate = "2026-02-10",
   onDeleteEvent = () => {},
+  milestones = [],
+  onViewProject = () => {},
 }) {
   // Extract hour and AM/PM from the event time
   const getTimeBadge = (startTime) => {
@@ -104,6 +104,31 @@ export default function TodayEvents({
           })
         )}
       </div>
+
+      {milestones.length > 0 && (
+        <div className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
+          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Project dates
+          </h4>
+          <div className="space-y-2">
+            {milestones.map((milestone) => (
+              <button
+                key={milestone.id}
+                type="button"
+                onClick={() => onViewProject(milestone.projectId)}
+                className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                <span className="shrink-0 rounded-full bg-violet-100 px-2 py-1 font-semibold text-violet-700 dark:bg-violet-950/60 dark:text-violet-300">
+                  {milestone.kind === "start" ? "Start" : "Due"}
+                </span>
+                <span className="truncate font-medium text-slate-700 dark:text-slate-200">
+                  {milestone.projectName}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,6 +1,4 @@
-import React, { useEffect, useState } from "react";
 import { Trophy, AlertTriangle, TrendingUp, AlertCircle } from "lucide-react";
-import { getQuickInsights } from "../analyticsService";
 
 const iconMap = {
   trophy: Trophy,
@@ -9,13 +7,7 @@ const iconMap = {
   target: AlertCircle,
 };
 
-export default function QuickInsights() {
-  const [insights, setInsights] = useState([]);
-
-  useEffect(() => {
-    getQuickInsights().then((res) => setInsights(res));
-  }, []);
-
+export default function QuickInsights({ insights, loading, error }) {
   return (
     <div className="rounded-2xl border border-slate-200/80 bg-white p-5.5 shadow-[0_2px_8px_rgba(0,0,0,0.04)] transition-all duration-200 dark:border-slate-800/80 dark:bg-[#111827] dark:shadow-[0_4px_20px_rgba(0,0,0,0.25)] flex flex-col justify-between">
       {/* Title */}
@@ -27,7 +19,13 @@ export default function QuickInsights() {
 
       {/* Insights List */}
       <div className="mt-4 space-y-3.5">
-        {insights.map((item) => {
+        {loading ? (
+          <p className="py-4 text-center text-sm text-slate-500">Loading insights...</p>
+        ) : error ? (
+          <p className="py-4 text-center text-sm text-red-500">{error}</p>
+        ) : insights.length === 0 ? (
+          <p className="py-4 text-center text-sm text-slate-500">No insights available yet.</p>
+        ) : insights.map((item) => {
           const Icon = iconMap[item.type] || Trophy;
           return (
             <div

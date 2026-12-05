@@ -1,17 +1,6 @@
-import { useEffect, useState } from 'react'
-import { getCurrentUser } from '../services/api'
-
-let request
+import useAuth from '../contexts/useAuth'
 
 export default function useCurrentUser() {
-  const [user, setUser] = useState(null)
-
-  useEffect(() => {
-    request ??= getCurrentUser()
-    request.then(setUser).catch(() => {
-      request = undefined
-    })
-  }, [])
-
-  return user
+  const { user } = useAuth()
+  return user ? { ...user, id: user.uid, name: user.displayName } : null
 }

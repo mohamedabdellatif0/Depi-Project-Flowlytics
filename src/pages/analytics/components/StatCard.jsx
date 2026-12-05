@@ -1,6 +1,4 @@
 
-import React from "react";
-
 const variantClasses = {
   blue: "bg-[#E1EDF8] border-[#DCE8F3] text-slate-900 dark:bg-blue-950/40 dark:border-blue-800 dark:text-blue-100",
   indigo: "bg-[#EAE7F6] border-[#E5E1F1] text-slate-900 dark:bg-violet-950/40 dark:border-violet-800 dark:text-violet-100",

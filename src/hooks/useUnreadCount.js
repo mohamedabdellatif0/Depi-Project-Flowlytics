@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import useApi from './useApi'
-import { getUnreadCount } from '../services/api'
+import { getUnreadCount } from '../services/messages'
 
 const UNREAD_EVENT = 'unread-count-change'
 

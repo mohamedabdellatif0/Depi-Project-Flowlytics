@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   ResponsiveContainer,
   AreaChart,
@@ -9,7 +9,6 @@ import {
   CartesianGrid,
 } from "recharts";
 import ChartCard from "./ChartCard";
-import { getMonthlyProgress } from "../analyticsService";
 
 
 // Tooltip
@@ -52,24 +51,26 @@ function CustomTooltip({ active, payload, label }) {
   return null;
 }
 
-export default function MonthlyProgress() {
-  const [data, setData] = useState([]);
+export default function MonthlyProgress({ data, loading, error }) {
   const [monthsToShow, setMonthsToShow] = useState(6);
-
-  useEffect(() => {
-    getMonthlyProgress().then((res) => setData(res));
-  }, []);
-   const filteredData = data.slice(-monthsToShow);
+  const filteredData = data.slice(-monthsToShow);
   return (
     <ChartCard
       title="Monthly Progress"
-      subtitle={`Task completion trends over ${monthsToShow} months`}
+      subtitle={`Created tasks and completions by last update over ${monthsToShow} months`}
       data={filteredData}
       onDateRangeChange={setMonthsToShow}
     >
       <div className="h-65 w-full">
+        {loading ? (
+          <p className="flex h-full items-center justify-center text-sm text-slate-500">Loading monthly progress...</p>
+        ) : error ? (
+          <p className="flex h-full items-center justify-center text-sm text-red-500">{error}</p>
+        ) : filteredData.every((item) => item.created === 0 && item.completed === 0) ? (
+          <p className="flex h-full items-center justify-center text-sm text-slate-500">No monthly task data available yet.</p>
+        ) : (
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+          <AreaChart data={filteredData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
             <defs>
               <linearGradient id="blueGradient" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#2563EB" stopOpacity={0.35} />
@@ -96,8 +97,7 @@ export default function MonthlyProgress() {
               axisLine={false}
               tickLine={false}
               tick={{ fill: "#94A3B8", fontSize: 12 }}
-              domain={[0, 120]}
-              ticks={[0, 30, 60, 90, 120]}
+              allowDecimals={false}
             />
 
             <Tooltip content={<CustomTooltip />} />
@@ -127,6 +127,7 @@ export default function MonthlyProgress() {
             />
           </AreaChart>
         </ResponsiveContainer>
+        )}
       </div>
     </ChartCard>
   );

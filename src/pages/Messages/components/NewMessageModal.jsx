@@ -3,7 +3,7 @@ import { Check, Search, X } from 'lucide-react'
 import Avatar from '../../../components/ui/Avatar'
 import QueryState from '../../../components/ui/QueryState'
 import useApi from '../../../hooks/useApi'
-import { getContacts, startConversation } from '../../../services/api'
+import { getContacts, startConversation } from '../../../services/messages'
 import { getInitials } from '../../../utils/format'
 
 export default function NewMessageModal({ onClose, onCreated }) {
@@ -38,7 +38,11 @@ export default function NewMessageModal({ onClose, onCreated }) {
       const conversation = await startConversation(contactId, { text: text.trim() })
       onCreated(conversation)
     } catch (err) {
-      setSendError(err.message || 'Failed to send the message')
+      setSendError(
+        err.code
+          ? `${err.message} (${err.code})`
+          : err.message || 'Failed to send the message',
+      )
       setSending(false)
     }
   }
@@ -75,7 +79,7 @@ export default function NewMessageModal({ onClose, onCreated }) {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search team members"
+            placeholder="Search registered users"
             className="h-11 w-full rounded-xl border border-line pl-10 pr-3 text-sm text-slate-700 outline-none placeholder:text-slate-400 focus:border-primary"
           />
         </div>
@@ -105,7 +109,7 @@ export default function NewMessageModal({ onClose, onCreated }) {
             ))}
 
             {filtered.length === 0 && (
-              <p className="px-2 py-6 text-center text-sm text-slate-500">No members found</p>
+              <p className="px-2 py-6 text-center text-sm text-slate-500">No users found</p>
             )}
           </QueryState>
         </div>
@@ -114,6 +118,7 @@ export default function NewMessageModal({ onClose, onCreated }) {
           Message
           <textarea
             rows={4}
+            maxLength={5000}
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder="Type your message..."

@@ -148,7 +148,7 @@ export default function TeamActivity({ onRemoveWidget }) {
     "flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-[15px] text-slate-700 transition-colors hover:bg-[#dce8f7] hover:text-[#1b64ab]";
 
   return (
-    <div className="relative rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <div className="relative flex flex-1 flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
       {/* Header */}
       <div className="flex items-start justify-between gap-4">
         <div>
@@ -157,7 +157,6 @@ export default function TeamActivity({ onRemoveWidget }) {
             Understand your team productive and workload.
           </p>
         </div>
-
 
         <div className="relative" ref={menuRef}>
           <button
@@ -259,7 +258,6 @@ export default function TeamActivity({ onRemoveWidget }) {
         </div>
       </div>
 
-
       {(isRefreshing || toast) && (
         <div className="mt-3 flex items-center justify-between rounded-xl bg-[#dce8f7]/70 px-3 py-2 text-xs font-medium text-[#1b64ab]">
           <span>{isRefreshing ? "Refreshing workload data..." : toast}</span>
@@ -269,7 +267,6 @@ export default function TeamActivity({ onRemoveWidget }) {
         </div>
       )}
 
-
       <div className="mt-4 flex items-center gap-3">
         <span className="text-3xl font-bold text-slate-900">{percentage}%</span>
         <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-600">
@@ -278,16 +275,16 @@ export default function TeamActivity({ onRemoveWidget }) {
         <span className="text-sm text-slate-500">vs last week</span>
       </div>
 
-
+      {/* Heatmap: بتتمدد وتملا باقي ارتفاع الكارت */}
       <div
-        className={`mt-5 transition-opacity ${
+        className={`mt-5 flex flex-1 flex-col transition-opacity ${
           isRefreshing ? "opacity-50" : "opacity-100"
         }`}
       >
-        <div className="space-y-2.5">
+        <div className="flex flex-1 flex-col gap-2.5">
           {heatmap.map((row) => (
-            <div key={row.time} className="flex items-center gap-3">
-              <span className="w-11 shrink-0 text-xs font-medium text-slate-500">
+            <div key={row.time} className="flex flex-1 gap-3">
+              <span className="flex w-11 shrink-0 items-center text-xs font-medium text-slate-500">
                 {row.time}
               </span>
               <div className="grid flex-1 grid-cols-7 gap-2">
@@ -295,7 +292,7 @@ export default function TeamActivity({ onRemoveWidget }) {
                   <div
                     key={`${row.time}-${DAYS[idx]}`}
                     title={`${DAYS[idx]} at ${row.time}: ${LEVEL_LABELS[level]}`}
-                    className={`h-9 rounded-lg transition-transform hover:scale-[1.03] ${LEVEL_STYLES[level]}`}
+                    className={`min-h-9 rounded-lg transition-transform hover:scale-[1.03] ${LEVEL_STYLES[level]}`}
                   />
                 ))}
               </div>
@@ -312,7 +309,6 @@ export default function TeamActivity({ onRemoveWidget }) {
           </div>
         </div>
       </div>
-
 
       {detailsOpen && (
         <div

@@ -42,6 +42,42 @@ Flowlytics is a web-based platform for team task management and workload analyti
 
 > **Final Deliverable:** A fully working Flowlytics web application (React front end connected to a back-end API) with all in-scope pages, together with project documentation and a live demo presentation.
 
+## Setup
+    Run:
+        node install
+        node run dev 
+
+## Firebase setup
+
+Email/password authentication, Tasks, Projects, the Team Members directory, Calendar, and messaging use Firebase. Messaging contacts are registered Firebase accounts; their display names and email addresses are visible to signed-in users. Messaging is text-only and does not require Firebase Storage. Users can paste links to files hosted elsewhere.
+
+Enable **Email/Password** in Firebase Authentication, then deploy the Firestore rules:
+
+```bash
+firebase deploy --only firestore:rules
+```
+
+New accounts create an owner workspace at `workspaces/{uid}` with a matching `users/{uid}` profile and `members/{uid}` membership. Projects are stored at `workspaces/{workspaceId}/projects/{projectId}`. The Projects page uses a live Firestore listener and starts empty for new workspaces; mock project seed data is not migrated.
+
+Tasks are stored at `workspaces/{workspaceId}/tasks/{taskId}` and use a live Firestore listener with create, edit, and delete operations. New workspaces start with no tasks; local or mock task data is not migrated.
+
+Team directory entries are stored at `workspaces/{workspaceId}/teamDirectory/{memberId}`. Their email addresses are kept separately at `workspaces/{workspaceId}/teamDirectoryPrivate/{memberId}` and are visible only to workspace owners. Adding a directory entry does not create a Firebase Authentication account or send an invitation. The directory starts empty; the previous mock people and generated workload metrics are not migrated.
+
+Projects can assign up to eight directory entries in addition to the project creator. Assignments reference workspace directory IDs and display-name snapshots; they do not grant Firebase Authentication access.
+
+Calendar events are shared in `workspaces/{workspaceId}/calendarEvents/{eventId}`. The page no longer loads sample events or browser-local event storage; existing local and mock events are not migrated. Participant names are still entered as free text, and only the attendee count plus up to three avatar initials/colors are saved.
+
+Project start and due dates also appear as read-only Calendar markers derived from the live Projects collection; they are not duplicated as calendar-event documents. Selecting a project date lets you view that project’s details.
+
+Messaging conversations and their messages are stored in Firestore. Each newly signed-in account is added to the authenticated users’ contact directory; existing accounts are published when they next sign in. Messages contain text only; file uploads are not supported.
+
+The Dashboard derives project summary cards and task status/priority charts from live workspace Firestore data. Team Activity and Website Redesign remain demo widgets, as in the source project. After setting environment values, rebuild before deploying Hosting so the Firebase config is included:
+
+```bash
+npm run build
+firebase deploy --only hosting
+```
+
 ---
 
 ## Project Plan (5 Weeks)

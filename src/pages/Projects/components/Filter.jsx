@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 
-const STATUS_OPTIONS = ['All', 'In Progress', 'On Hold', 'In Review', 'Completed']
+const STATUS_OPTIONS = ['All', 'On Track', 'In Progress', 'On Hold', 'In Review', 'Completed']
 const PRIORITY_OPTIONS = ['All Priorities', 'High', 'Medium', 'Low']
 
 export default function Filter({

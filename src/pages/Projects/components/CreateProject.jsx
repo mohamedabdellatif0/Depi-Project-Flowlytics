@@ -1,37 +1,49 @@
 import { useEffect, useState } from 'react'
-import { CalendarDays, ChevronDown } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
+import TeamMemberPicker from './TeamMemberPicker'
 
 const STATUS_OPTIONS = ['In Progress', 'On Hold', 'In Review', 'Completed']
 
-export default function CreateProject({ open, onClose, onCreate }) {
+export default function CreateProject({
+  open,
+  onClose,
+  onCreate,
+  ownerName,
+  teamMembers = [],
+  teamMembersLoading = false,
+  teamMembersError = '',
+  onRetryTeamMembers,
+  saving = false,
+  error = '',
+}) {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
-  const [owner, setOwner] = useState('Sarah Johnson')
   const [status, setStatus] = useState('In Progress')
-  const [startDate, setStartDate] = useState('2026-09-15')
-  const [dueDate, setDueDate] = useState('2026-11-20')
+  const [startDate, setStartDate] = useState('')
+  const [dueDate, setDueDate] = useState('')
+  const [selectedMemberIds, setSelectedMemberIds] = useState([])
   const [errors, setErrors] = useState({})
 
   useEffect(() => {
     if (!open) return
 
     const handleEscape = (event) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape' && !saving) onClose()
     }
 
     document.addEventListener('keydown', handleEscape)
     return () => document.removeEventListener('keydown', handleEscape)
-  }, [open, onClose])
+  }, [open, onClose, saving])
 
   if (!open) return null
 
   const handleCancel = () => {
     setName('')
     setDescription('')
-    setOwner('Sarah Johnson')
     setStatus('In Progress')
-    setStartDate('2026-09-15')
-    setDueDate('2026-11-20')
+    setStartDate('')
+    setDueDate('')
+    setSelectedMemberIds([])
     setErrors({})
     onClose()
   }
@@ -41,7 +53,6 @@ export default function CreateProject({ open, onClose, onCreate }) {
 
     const nextErrors = {}
     if (!name.trim()) nextErrors.name = 'Project name is required'
-    if (!owner.trim()) nextErrors.owner = 'Project owner is required'
     if (!startDate) nextErrors.startDate = 'Start date is required'
     if (!dueDate) nextErrors.dueDate = 'Due date is required'
     if (startDate && dueDate && dueDate < startDate) {
@@ -54,11 +65,11 @@ export default function CreateProject({ open, onClose, onCreate }) {
     onCreate({
       name: name.trim(),
       description: description.trim(),
-      owner: owner.trim(),
       status,
       startDate,
       dueDate,
       progress: status === 'Completed' ? 100 : 0,
+      assigneeIds: selectedMemberIds,
     })
   }
 
@@ -75,7 +86,8 @@ export default function CreateProject({ open, onClose, onCreate }) {
         type="button"
         className="absolute inset-0 cursor-default bg-slate-950/20"
         aria-label="Close add project"
-        onClick={handleCancel}
+        disabled={saving}
+        onClick={saving ? undefined : handleCancel}
       />
 
       <form
@@ -108,15 +120,21 @@ export default function CreateProject({ open, onClose, onCreate }) {
           />
         </label>
 
-        <label className="mt-5 block">
+        <div className="mt-5">
           <span className="mb-2 block text-sm font-medium text-slate-600">Project owner</span>
-          <input
-            value={owner}
-            onChange={(event) => setOwner(event.target.value)}
-            className={`${fieldClass} ${errors.owner ? 'border-red-400' : ''}`}
-          />
-          {errors.owner && <span className="mt-1 block text-xs text-red-600">{errors.owner}</span>}
-        </label>
+          <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-4 text-base text-slate-700">
+            {ownerName || 'Signed-in workspace owner'}
+          </p>
+        </div>
+
+        <TeamMemberPicker
+          teamMembers={teamMembers}
+          selectedMemberIds={selectedMemberIds}
+          onChange={setSelectedMemberIds}
+          onRetry={onRetryTeamMembers}
+          loading={teamMembersLoading}
+          error={teamMembersError}
+        />
 
         <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="block">
@@ -159,11 +177,6 @@ export default function CreateProject({ open, onClose, onCreate }) {
                 aria-label="Project due date"
                 className="min-w-0 border-0 bg-transparent text-sm text-slate-700 outline-none"
               />
-              <CalendarDays
-                size={18}
-                className="pointer-events-none hidden text-slate-600"
-                aria-hidden="true"
-              />
             </div>
             {(errors.startDate || errors.dueDate) && (
               <span className="mt-1 block text-xs text-red-600">
@@ -174,18 +187,25 @@ export default function CreateProject({ open, onClose, onCreate }) {
         </div>
 
         <div className="mt-6 grid grid-cols-[1fr_1.5fr] gap-3">
+          {error && (
+            <p role="alert" className="col-span-full text-sm text-red-600">
+              {error}
+            </p>
+          )}
           <button
             type="button"
             onClick={handleCancel}
+            disabled={saving}
             className="h-12 rounded-xl border border-slate-200 bg-white text-base font-medium text-slate-600 shadow-[0_4px_10px_rgba(15,23,42,0.10)] transition-colors hover:bg-slate-50"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="h-12 rounded-xl bg-primary text-base font-medium text-white shadow-[0_6px_14px_rgba(34,114,184,0.18)] transition-opacity hover:opacity-90"
+            disabled={saving}
+            className="h-12 rounded-xl bg-primary text-base font-medium text-white shadow-[0_6px_14px_rgba(34,114,184,0.18)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Create Project
+            {saving ? 'Creating...' : 'Create Project'}
           </button>
         </div>
       </form>
